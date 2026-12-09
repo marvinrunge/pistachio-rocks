@@ -37,3 +37,19 @@ godot --path .
 Or open `godot/project.godot` in the Godot project manager and press <kbd>F5</kbd>.
 Controls, characters, the skill system, the project layout and the smoke test are
 described in [`godot/README.md`](godot/README.md).
+
+## 📦 Builds and releases
+
+GitHub Actions builds every platform from the same Godot project:
+
+| Platform | Workflow | Result |
+| :-- | :-- | :-- |
+| Web | [`web.yml`](.github/workflows/web.yml) | deployed to [last-pistach.io](https://last-pistach.io/) (Firebase Hosting) from `main` |
+| Windows | [`windows.yml`](.github/workflows/windows.yml) | `Pistachio.exe` |
+| Android | [`android.yml`](.github/workflows/android.yml) | debug APK for testers |
+| Google Play | [`android-release.yml`](.github/workflows/android-release.yml) | signed AAB uploaded to Google Play on `v*` tags |
+| iOS (optional) | [`ios.yml`](.github/workflows/ios.yml) | Xcode project, signed `.ipa` and TestFlight upload with an Apple Developer account |
+
+A smoke test ([`test.yml`](.github/workflows/test.yml)) runs on every change. Pushing a tag
+such as `v0.5.0` builds all platforms and attaches them to a GitHub release. The required
+secrets and the one-time store setup are described in [`docs/RELEASING.md`](docs/RELEASING.md).

@@ -6,8 +6,8 @@ been retired; this project is now the only version of the game.
 
 ## Running
 
-Requires Godot **4.7.2** (standard build, no C#/.NET). CI uses the same version, see
-`GODOT_VERSION` in the workflows.
+Requires Godot **4.7.2** (standard build, no C#/.NET). CI uses the same version, set
+in `.github/actions/setup-godot/action.yml`.
 
 ```bash
 godot --path .          # from this folder
@@ -84,6 +84,7 @@ assets/        Character artwork (three SVGs per nut)
 assets/icons/  UI and HUD icons as SVG (skills, achievements, seasons, events)
 fonts/         Fredoka (SIL Open Font License, see fonts/OFL.txt)
 theme/         main_theme.tres: the project-wide UI theme
+platform/      Per-platform export files (icons, web boot check), not packed into the game
 scenes/        Scene files (game world, HUD and the UI screens)
 scripts/       Gameplay logic
   consts.gd              Tuning values
@@ -121,8 +122,8 @@ unlock rules, the save migration and the stat maths. It then lets a simple bot
 play a run with each nut and plays through a year and a half of game time, so
 that every season and weather event runs at least once. Invariants are
 checked on every frame, and the process exits with a non-zero code if one fails.
-Your local save file is restored afterwards. CI runs the test before exporting and
-also fails on any `SCRIPT ERROR` in the log.
+Your local save file is restored afterwards. CI runs the test on every change
+(`.github/workflows/test.yml`) and also fails on any `SCRIPT ERROR` in the log.
 
 ## Exporting
 
@@ -130,15 +131,23 @@ also fails on any `SCRIPT ERROR` in the log.
 
 | Preset | Output |
 | :----- | :----- |
-| `Windows Desktop` | `../builds/windows/Pistachio.exe` (x86_64, PCK embedded) |
-| `Android` | `../builds/android/Pistachio.apk` |
+| `Windows Desktop` | `../builds/windows/Pistachio.exe` (x86_64, PCK embedded, icon and version info) |
+| `Android` | `../builds/android/Pistachio.apk` (prebuilt template, for testing and sideloading) |
 | `Web` | `../builds/web/index.html` (no thread support, PWA enabled) |
+| `Android Play Store` | `../builds/android-play/Pistachio.aab` (Gradle build, target SDK 36) |
+| `iOS` | Xcode project / `.ipa` (needs macOS and Xcode to build) |
 
 Paths are relative to this folder, so exports end up in `builds/` at the repository
 root (git-ignored). Install the matching export templates once via
-*Editor → Manage Export Templates…*; Android exports additionally need the Android
-SDK and a debug keystore configured in *Editor → Editor Settings → Export → Android*.
+*Editor → Manage Export Templates…*. Android exports additionally need the Android
+SDK, Java 17 and a debug keystore configured in *Editor → Editor Settings → Export →
+Android*; the Play Store preset also needs *Project → Install Android Build Template…*
+and a release keystore.
 
-The same presets are exported on CI by `.github/workflows/godot-export.yml`, which
-uploads the `.exe` and `.apk` as build artifacts and publishes the Web export to
-GitHub Pages.
+Platform files that are not part of the game live in `platform/` (Windows icon, Android
+launcher icons, iOS app icon, the web boot check and share image). Every folder there
+has a `.gdignore`, so Godot neither imports them nor packs them into the game data;
+the export presets still read the icons from there.
+
+CI builds every preset with GitHub Actions. The workflows, the required secrets and the
+store setup are described in [`../docs/RELEASING.md`](../docs/RELEASING.md).

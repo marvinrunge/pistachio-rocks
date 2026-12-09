@@ -1,5 +1,5 @@
 # Godot editor / build artifacts
 .godot/
-android/
+/android/
 builds/
 *.tmp

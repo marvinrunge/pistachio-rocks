@@ -3,7 +3,7 @@ name: Android release
 # Google Play release: smoke test, then a signed AAB (export preset "Android
 # Play Store", Gradle build) plus a signed universal APK for sideloading
 # (preset "Android"), attached to the GitHub release on tags and uploaded
-# to Google Play. One-time setup: see "Android releases" in README.md.
+# to Google Play. One-time setup: see docs/RELEASING.md (Android).
 
 on:
   push:
@@ -52,7 +52,7 @@ jobs:
       - name: Check the signing secrets
         if: env.HAS_SIGNING_KEY != 'true'
         run: |
-          echo "::error title=No upload key::Set the repository secrets ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD and ANDROID_KEY_ALIAS (see README.md). Google Play only accepts bundles signed with the app's upload key."
+          echo "::error title=No upload key::Set the repository secrets ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD and ANDROID_KEY_ALIAS (see docs/RELEASING.md). Google Play only accepts bundles signed with the app's upload key."
           exit 1
 
       - name: Check out repository

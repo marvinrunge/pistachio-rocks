@@ -1,0 +1,287 @@
+# Builds and releases
+
+Every platform is built by GitHub Actions from the Godot project in `godot/`.
+All workflows install Godot 4.7.2 and only the export templates they need through
+the shared composite action [`.github/actions/setup-godot`](../.github/actions/setup-godot/action.yml).
+
+| Workflow | Runs on | Produces | Secrets |
+| :-- | :-- | :-- | :-- |
+| [Test](../.github/workflows/test.yml) | every push and pull request touching the game | smoke test (all menus, nuts, seasons, events) | – |
+| [Web](../.github/workflows/web.yml) | `main`, pull requests, `v*` tags | `pistachio-web`, deploy to [last-pistach.io](https://last-pistach.io/), PR previews | `FIREBASE_SERVICE_ACCOUNT` |
+| [Windows](../.github/workflows/windows.yml) | `main`, pull requests, `v*` tags | `pistachio-windows` (`Pistachio.exe`) | – |
+| [Android](../.github/workflows/android.yml) | `main`, pull requests | `pistachio-android-debug` (debug APK) | optional `ANDROID_DEBUG_KEYSTORE_BASE64` |
+| [Android release](../.github/workflows/android-release.yml) | `v*` tags, manual | signed AAB + APK, upload to Google Play | `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` |
+| [iOS](../.github/workflows/ios.yml) | `v*` tags, manual | Xcode project, unsigned or signed `.ipa`, TestFlight upload | optional, see [iOS](#-ios-optional) |
+
+Every workflow can also be started by hand under **Actions → (workflow) → Run workflow**
+once it is on the default branch. Artifacts are attached to each run.
+
+## Cutting a release
+
+1. Bump `GAME_VERSION` in `godot/scripts/consts.gd` and commit.
+2. Tag and push:
+   ```bash
+   git tag v0.5.0
+   git push origin v0.5.0
+   ```
+3. The tag runs the smoke test and then:
+   - **Web** attaches `Pistachio-v0.5.0-web.zip` to the GitHub release (the live site is
+     deployed from `main`, not from tags),
+   - **Windows** attaches `Pistachio-v0.5.0-windows-x86_64.zip`,
+   - **Android release** attaches the signed AAB and APK and uploads the AAB to the
+     Google Play **internal** track as a **draft**,
+   - **iOS** builds the app and, with the Apple secrets set, uploads it to TestFlight.
+
+   The GitHub release is created by whichever workflow gets there first.
+
+Secrets are added under **Settings → Secrets and variables → Actions → New repository
+secret**, or with the GitHub CLI (`gh secret set NAME`). Never commit keystores,
+certificates or service-account keys.
+
+---
+
+## 🌐 Web and Firebase Hosting
+
+`.github/workflows/web.yml` exports the `Web` preset (single-threaded, PWA) and publishes it
+to [last-pistach.io](https://last-pistach.io/) on Firebase Hosting.
+
+| Event | Jobs |
+| :--- | :--- |
+| Push to `main` touching `godot/`, CI or Firebase config; manual run on `main` | smoke test, export, boot check, deploy to the **live** channel |
+| Pull request | export and boot check; pull requests from branches of this repository also get a Firebase **preview channel** (7 days), linked in a PR comment |
+| Tag `v*` | smoke test, export, boot check, `Pistachio-<tag>-web.zip` attached to the GitHub release |
+| Manual run on another branch | export and boot check |
+
+The boot check (`godot/platform/web/boot_check.cjs`) serves the build, opens it in headless
+Chrome, waits for the start screen, starts a run and fails on console errors or a blank canvas.
+Artifacts: `pistachio-web` (the site) and `pistachio-web-boot-check` (screenshots, console log).
+
+**Secret:** `FIREBASE_SERVICE_ACCOUNT`, the JSON key of a service account in the Firebase
+project `pistachio-rocksgit-75387-5c432` with the roles *Firebase Hosting Admin*,
+*API Keys Viewer* and (for previews) *Firebase Authentication Admin*. Without it the deploy
+jobs are skipped with a notice.
+
+```bash
+P=pistachio-rocksgit-75387-5c432; SA=github-deploy@$P.iam.gserviceaccount.com
+gcloud iam service-accounts create github-deploy --project "$P"
+for r in roles/firebasehosting.admin roles/serviceusage.apiKeysViewer roles/firebaseauth.admin; do
+  gcloud projects add-iam-policy-binding "$P" --member "serviceAccount:$SA" --role "$r"
+done
+gcloud iam service-accounts keys create key.json --iam-account "$SA"
+gh secret set FIREBASE_SERVICE_ACCOUNT < key.json && rm key.json
+```
+
+Do not use `firebase init hosting:github`: it stores the key under a different secret name
+and adds workflows of its own.
+
+Deploying by hand:
+
+```bash
+godot --headless --path godot --export-release "Web" "$PWD/builds/web/index.html"
+cp godot/platform/web/og-image.png builds/web/
+python3 -m http.server --directory builds/web   # test on http://localhost:8000
+firebase deploy --only hosting
+```
+
+`firebase.json` serves every file with `Cache-Control: no-cache` (Godot's file names are not
+content-hashed) and `.wasm` as `application/wasm`. The single-threaded export needs no
+cross-origin isolation (COOP/COEP) headers. Returning players load the game from the PWA cache
+and get a new version once they close all game tabs and open it again.
+
+The old Firebase Cloud Functions and Firestore rules of the retired React version are no longer
+in this repository. Anything still deployed in the Firebase project has to be removed in the
+Firebase console (or with `firebase functions:delete`).
+
+---
+
+## 🪟 Windows
+
+`.github/workflows/windows.yml` exports the **Windows Desktop** preset on `ubuntu-latest` to a
+single `Pistachio.exe` (x86_64, game data embedded).
+
+- Godot writes the icon (`godot/platform/windows/icon.ico`, rendered from `godot/icon.svg`)
+  and the version info into the exe. File and product version come from `GAME_VERSION`
+  in `godot/scripts/consts.gd` (`0.4.0` becomes `0.4.0.0`).
+- The job checks that the result is an x86-64 Windows executable with the expected
+  version info, icon sizes and embedded game data, then uploads the **`pistachio-windows`**
+  artifact: `Pistachio.exe`, `README.txt` and `licenses/` (Fredoka OFL, Godot Engine
+  licence and third-party notices).
+- On a `v*` tag it also runs the smoke test and attaches
+  `Pistachio-<tag>-windows-x86_64.zip` to the GitHub release for that tag. Bump
+  `GAME_VERSION` before tagging; a mismatch only produces a warning.
+
+No secrets are needed. The exe is not code-signed, so Windows SmartScreen warns on the
+first start ("More info" → "Run anyway").
+
+---
+
+## 🤖 Android
+
+### Debug APK for testers (`android.yml`)
+
+Every push to `main`, every pull request that touches `godot/` or `.github/actions/`, and
+manual runs export the **Android** preset (Godot's prebuilt template, no Gradle) as a debug
+APK for arm64-v8a and armeabi-v7a devices running Android 7.0 (API 24) or later. Download
+the `pistachio-android-debug` artifact from the run, unzip it and install `Pistachio.apk`
+(allow "Install unknown apps", or `adb install -r Pistachio.apk`).
+
+Each build's version code is the workflow run number and its version name is
+`<GAME_VERSION>-dev.<run>+<commit>`. Without the optional secret below, every build is signed
+with a new throwaway key, so uninstall the previous debug build first (this deletes local
+saves). To let testers update in place, create a debug keystore once and store it as a secret:
+
+```bash
+keytool -genkeypair -keystore pistachio-debug.keystore -storetype PKCS12 \
+  -alias androiddebugkey -storepass android -keyalg RSA -keysize 2048 \
+  -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+base64 -w0 pistachio-debug.keystore | gh secret set ANDROID_DEBUG_KEYSTORE_BASE64
+```
+
+### Google Play releases (`android-release.yml`)
+
+Pushing a tag `vX.Y.Z`, or running the workflow by hand (Actions → Android release → Run
+workflow, choosing the track and status), does the following:
+
+1. Runs the smoke test.
+2. Exports a signed **AAB** (preset **Android Play Store**: Gradle build, target SDK 36,
+   min SDK 24) and a signed universal **APK** for sideloading, and uploads both as the
+   `pistachio-android-aab` and `pistachio-android-apk` artifacts.
+3. On tags, attaches both files to the GitHub release for that tag.
+4. Uploads the AAB to Google Play for `rocks.pistachio.game`. Tag pushes go to the
+   **internal** track as a **draft**; manual runs use the track and status you choose.
+
+Since 31 August 2026 Google Play requires new apps and app updates to target Android 16
+(API 36); the Play Store preset targets API 36. Godot 4.7's 64-bit native
+libraries are 16 KB page aligned, as Play requires for apps targeting Android 15+.
+
+The version name is the tag without the `v` (manual runs use `GAME_VERSION` from
+`godot/scripts/consts.gd`). The version code is the workflow run number + 100, so it goes up
+with every run. Releases fail if the signing secrets are missing. Without the Play secret, the
+upload is skipped (with a notice) and the AAB is still built.
+
+The sideload APK is signed with the upload key, not Google's app signing key. Android
+therefore treats it as a different app from the Play Store version: uninstall one before
+installing the other.
+
+#### One-time setup
+
+1. **Create an upload keystore** (once, and keep it plus the password in a password manager;
+   never commit it):
+   ```bash
+   keytool -genkeypair -v -keystore pistachio-upload.keystore -storetype PKCS12 \
+     -alias upload -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Pistachio"
+   ```
+   keytool asks for a password. A PKCS12 keystore uses the same password for the store and
+   the key, and Godot only accepts one password.
+2. **Add the GitHub secrets:**
+   ```bash
+   base64 -w0 pistachio-upload.keystore | gh secret set ANDROID_KEYSTORE_BASE64
+   # macOS: base64 -i pistachio-upload.keystore | gh secret set ANDROID_KEYSTORE_BASE64
+   gh secret set ANDROID_KEYSTORE_PASSWORD      # paste the keystore password
+   gh secret set ANDROID_KEY_ALIAS --body upload
+   ```
+3. **Create the app in [Play Console](https://play.google.com/console)**: Create app → name
+   "Pistachio", type Game, free. Work through the "Set up your app" tasks (privacy policy, app
+   access, ads, content rating, target audience, data safety, store listing).
+4. **Make the first upload by hand.** The Play API cannot create an app's first release.
+   Run *Android release* manually once before adding the Play secret, download the
+   `pistachio-android-aab` artifact, then in Play Console go to Test and release → Testing →
+   Internal testing → Create new release and upload `Pistachio-<version>.aab`.
+   When Play Console asks, enrol in **Play App Signing** with a Google-generated app
+   signing key. Your keystore becomes the *upload key*; Google signs what users install.
+   ⚠️ This first upload fixes the package name `rocks.pistachio.game` for good: it can never
+   be changed afterwards.
+5. **Create a service account for uploads:**
+   1. In [Google Cloud Console](https://console.cloud.google.com/), pick or create a project
+      and enable the **Google Play Android Developer API**.
+   2. Go to IAM & Admin → Service accounts → Create service account (for example
+      `github-play-upload`, no project roles needed), then Keys → Add key → JSON, and
+      download the file.
+   3. In Play Console, go to Users and permissions → Invite new users, enter the service
+      account's e-mail, add the Pistachio app and grant **Release apps to testing tracks**.
+      Add **Release to production, exclude devices, and use Play App Signing** if CI should
+      publish to production.
+   4. Store the key, then delete the local copy:
+      ```bash
+      gh secret set GOOGLE_PLAY_SERVICE_ACCOUNT_JSON < service-account.json
+      ```
+
+After a tag push the release appears as a **draft on the internal track**. Review it in Play
+Console and roll it out, or promote it to other tracks. `draft` is the only status Google Play
+accepts until the app has been published. After that, a manual run with status `completed`
+rolls a release out directly.
+
+---
+
+## 📱 iOS (optional)
+
+`.github/workflows/ios.yml` builds the iOS app on a macOS runner (`macos-26`, Xcode 26) after
+the smoke test. It runs when a `v*` tag is pushed and on demand: **Actions → iOS → Run
+workflow** (tick **testflight** to upload the build). What it produces depends on the secrets
+that are set:
+
+| Secrets | Result | Artifacts |
+| --- | --- | --- |
+| none | Godot exports the Xcode project, which is built unsigned to prove it compiles | `pistachio-ios-xcode` (Xcode project), `pistachio-ios-unsigned` (unsigned `.ipa`) |
+| signing | signed App Store build | `pistachio-ios-xcode`, `pistachio-ios` (`Pistachio.ipa`) |
+| signing + App Store Connect API key | on tags or with **testflight** ticked, the `.ipa` is uploaded to TestFlight | as above |
+
+The version is the tag (`v1.2.3` → `1.2.3`) or `GAME_VERSION` in `godot/scripts/consts.gd`;
+the build number is `<run number>.<attempt>`.
+
+**Without a paid Apple account** you can still play on your own iPhone: download
+`pistachio-ios-xcode`, open `Pistachio.xcodeproj` in Xcode on a Mac, pick your personal team
+under *Signing & Capabilities* (change the bundle ID if Xcode asks) and press Run. Apps signed
+this way expire after 7 days.
+
+### One-time Apple setup (signed builds and TestFlight)
+
+1. **Apple Developer Program:** enroll at <https://developer.apple.com/programs/enroll/>
+   (99 USD per year; an Apple Account with two-factor authentication).
+2. **App ID:** [Certificates, Identifiers & Profiles](https://developer.apple.com/account/resources/identifiers/list)
+   → Identifiers → **+** → App IDs → App. Description `Pistachio`, explicit Bundle ID
+   `rocks.pistachio.game`. No capabilities are needed.
+3. **Distribution certificate (.p12):** Certificates → **+** → **Apple Distribution**.
+   - On a Mac: Keychain Access → Certificate Assistant → *Request a Certificate From a
+     Certificate Authority* (saved to disk), upload the `.certSigningRequest`, download
+     the `.cer` and double-click it. In Keychain Access → *My Certificates*, right-click
+     **Apple Distribution: … (TEAMID)** → Export → `distribution.p12` with a password.
+   - Without a Mac:
+     ```bash
+     openssl genrsa -out distribution.key 2048
+     openssl req -new -key distribution.key -out distribution.csr \
+       -subj "/emailAddress=you@example.com/CN=Your Name/C=DE"
+     # upload distribution.csr, download distribution.cer, then:
+     openssl x509 -inform DER -in distribution.cer -out distribution.pem
+     openssl pkcs12 -export -inkey distribution.key -in distribution.pem -out distribution.p12 \
+       -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1
+     ```
+4. **Provisioning profile:** Profiles → **+** → Distribution → **App Store Connect** →
+   App ID `rocks.pistachio.game` → the Apple Distribution certificate → name it, e.g.
+   `Pistachio App Store` → download the `.mobileprovision`.
+5. **App record:** [App Store Connect](https://appstoreconnect.apple.com/apps) → Apps →
+   **+** → New App: platform iOS, a name (must be unique on the App Store), primary
+   language, Bundle ID `rocks.pistachio.game`, any SKU (e.g. `pistachio`). For testing,
+   open the app's **TestFlight** tab and add yourself to an internal testing group.
+6. **API key:** App Store Connect → Users and Access → Integrations →
+   [App Store Connect API](https://appstoreconnect.apple.com/access/integrations/api) →
+   Team Keys → **+**, access **App Manager**. Download `AuthKey_<KEY ID>.p8` (only
+   possible once) and note the **Key ID** and the **Issuer ID** shown above the list.
+   (The Account Holder may first have to request API access there.)
+7. **GitHub secrets:**
+
+   | Secret | Value |
+   | --- | --- |
+   | `IOS_CERTIFICATE_P12_BASE64` | `base64 -i distribution.p12` (Linux: `base64 -w0 distribution.p12`) |
+   | `IOS_CERTIFICATE_PASSWORD` | password of the `.p12` |
+   | `IOS_PROVISIONING_PROFILE_BASE64` | `base64 -i Pistachio_App_Store.mobileprovision` |
+   | `APP_STORE_CONNECT_KEY_ID` | Key ID, e.g. `AB12CD34EF` |
+   | `APP_STORE_CONNECT_ISSUER_ID` | Issuer ID (a UUID) |
+   | `APP_STORE_CONNECT_API_KEY_BASE64` | `base64 -i AuthKey_<KEY ID>.p8` (the plain `.p8` text works too) |
+
+   With the GitHub CLI: `base64 -i distribution.p12 | gh secret set IOS_CERTIFICATE_P12_BASE64`.
+   The team ID is read from the provisioning profile.
+
+The certificate and the profile expire after one year: create new ones and update the two
+secrets. Before a public App Store release, App Store Connect also needs screenshots (iPhone
+and iPad), a privacy policy URL, the age rating and the App Privacy answers.

@@ -9,7 +9,7 @@ name: iOS
 #   TestFlight when the App Store Connect API key secrets are set as well.
 #
 # The one-time Apple setup (certificate, profile, App Store Connect app and API key)
-# is described in README.md.
+# is described in docs/RELEASING.md.
 
 on:
   push:
@@ -95,7 +95,7 @@ jobs:
         if: env.HAS_SIGNING != 'true'
         run: |
           set -euo pipefail
-          echo "::notice::IOS_CERTIFICATE_P12_BASE64 / IOS_PROVISIONING_PROFILE_BASE64 are not set: building an unsigned app. See README.md (iOS) for the Apple setup."
+          echo "::notice::IOS_CERTIFICATE_P12_BASE64 / IOS_PROVISIONING_PROFILE_BASE64 are not set: building an unsigned app. See docs/RELEASING.md (iOS) for the Apple setup."
 
       - name: Install the signing certificate and provisioning profile
         id: signing
