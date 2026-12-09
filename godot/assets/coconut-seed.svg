@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="240" viewBox="0 0 100 120">
+  <title>Coconut seed</title>
+    <path d="M 50 14 C 72 14 88 34 88 62 C 88 92 70 112 50 112 C 30 112 12 92 12 62 C 12 34 28 14 50 14 Z" fill="#7b4a26" stroke="#3e2010" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 50 18 C 69 18 84 36 84 62 C 84 88 68 107 50 107 C 32 107 16 88 16 62 C 16 36 31 18 50 18 Z" fill="#fbf7ee"/>
+    <path d="M 84 62 C 84 88 68 107 50 107 C 40 107 31 102 25 95 C 40 102 58 100 70 88 C 78 80 82 72 84 62 Z" fill="#e7dcc6"/>
+    <path d="M 34 28 C 25 36 21 48 21 60 C 25 48 30 40 40 33 C 39 30 37 28 34 28 Z" fill="#ffffff"/>
+    <ellipse cx="30" cy="48" rx="2.4" ry="6" fill="#ffffff" transform="rotate(20 30 48)"/>
+    <ellipse cx="78.32" cy="43.1" rx="1.1" ry="1.01" fill="#9a6a42" transform="rotate(422.95 78.32 43.1)" opacity="0.75"/>
+    <ellipse cx="23.27" cy="79.76" rx="1.23" ry="0.91" fill="#9a6a42" transform="rotate(242.55 23.27 79.76)" opacity="0.75"/>
+    <ellipse cx="55.4" cy="99.47" rx="1.1" ry="1.1" fill="#9a6a42" transform="rotate(169.57 55.4 99.47)" opacity="0.75"/>
+    <ellipse cx="23.55" cy="81.44" rx="1.43" ry="0.64" fill="#9a6a42" transform="rotate(241.65 23.55 81.44)" opacity="0.75"/>
+    <ellipse cx="56.27" cy="22.24" rx="1.75" ry="1.28" fill="#9a6a42" transform="rotate(371.92 56.27 22.24)" opacity="0.75"/>
+    <ellipse cx="29.8" cy="91.97" rx="1.69" ry="1.06" fill="#9a6a42" transform="rotate(220.61 29.8 91.97)" opacity="0.75"/>
+    <ellipse cx="38.84" cy="98.68" rx="1.86" ry="1.01" fill="#9a6a42" transform="rotate(203.18 38.84 98.68)" opacity="0.75"/>
+    <ellipse cx="21.08" cy="74.56" rx="1.21" ry="0.83" fill="#9a6a42" transform="rotate(251.08 21.08 74.56)" opacity="0.75"/>
+    <ellipse cx="61.58" cy="26.79" rx="1.12" ry="0.63" fill="#9a6a42" transform="rotate(383.71 61.58 26.79)" opacity="0.75"/>
+    <ellipse cx="45.16" cy="102.75" rx="1.4" ry="0.86" fill="#9a6a42" transform="rotate(189.2 45.16 102.75)" opacity="0.75"/>
+    <ellipse cx="43" cy="101.91" rx="1.66" ry="0.78" fill="#9a6a42" transform="rotate(193.85 43 101.91)" opacity="0.75"/>
+    <ellipse cx="74.34" cy="87.45" rx="1.99" ry="0.77" fill="#9a6a42" transform="rotate(128.57 74.34 87.45)" opacity="0.75"/>
+    <ellipse cx="19.61" cy="50.62" rx="2.13" ry="0.72" fill="#9a6a42" transform="rotate(286.37 19.61 50.62)" opacity="0.75"/>
+    <ellipse cx="77.88" cy="55.8" rx="1.03" ry="1.17" fill="#9a6a42" transform="rotate(441 77.88 55.8)" opacity="0.75"/>
+</svg>
