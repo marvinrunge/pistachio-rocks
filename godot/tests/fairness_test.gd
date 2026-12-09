@@ -78,6 +78,7 @@ func _run() -> void:
 		_check_spawns(label)
 		_check_slam(label)
 	_game.stop()
+	_check_fall_time()
 	_check_run_report()
 	_check_frame_rates()
 	print("Fairness test: %d checks." % _checks)
@@ -200,6 +201,20 @@ func _check_slam(label: String) -> void:
 		_expect(is_equal_approx(_game.score, SLAM_ROCKS * _game.SLAM_POINTS),
 			"%s: a slam at the %s scores %d points" % [label, spot, SLAM_ROCKS * _game.SLAM_POINTS])
 		_game._clear_elements()
+
+
+# --- Balance -------------------------------------------------------------------
+
+
+## The sky is taller than the one the speeds were balanced for; elements fall
+## faster so they still take as long to land.
+func _check_fall_time() -> void:
+	for size in [Consts.MIN_ELEMENT_SIZE, Consts.MAX_ELEMENT_SIZE]:
+		for speed in [Consts.MIN_ELEMENT_SPEED, Consts.MAX_ELEMENT_SPEED]:
+			var balanced: float = (Consts.BALANCED_SKY + size) / speed
+			var actual: float = (Consts.GROUND_Y + size) / _game.fall_speed(speed, size)
+			_expect(is_equal_approx(actual, balanced),
+				"a %d px element at %d px/s lands after %.3f s as balanced (got %.3f s)" % [size, speed, balanced, actual])
 
 
 # --- What a run reports -------------------------------------------------------

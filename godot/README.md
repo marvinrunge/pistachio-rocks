@@ -40,7 +40,8 @@ shows a wider field than the classic 800 x 700 window. A run is still equally ha
 everywhere:
 
 - **Same warning time.** The world is 700 px tall on every screen and anchored at
-  the top. Rocks appear at the top edge and fall the same 520 px. A phone held
+  the top. Rocks appear at the top edge and fall the same 580 px (the speeds were
+  balanced for a 520 px sky and are scaled so a rock takes just as long). A phone held
   upright shows more ground below the field, never more sky; in the browser it
   suggests turning the phone sideways (`scripts/ui/rotate_hint.gd`). The apps are
   locked to landscape.

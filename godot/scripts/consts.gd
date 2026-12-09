@@ -7,9 +7,12 @@ extends RefCounted
 # --- Game area ---
 const GAME_WIDTH := 800.0
 const GAME_HEIGHT := 700.0
-const GROUND_HEIGHT := 180.0
+const GROUND_HEIGHT := 120.0
 ## Y coordinate of the ground surface in the game's canvas space.
 const GROUND_Y := GAME_HEIGHT - GROUND_HEIGHT
+## Height of the sky the fall speeds were balanced for. Elements fall faster
+## through a taller sky, so they still take as long to land (see `game.gd`).
+const BALANCED_SKY := 520.0
 
 # --- Player ---
 const PLAYER_WIDTH := 40.0

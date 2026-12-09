@@ -586,7 +586,13 @@ func _add_element(kind: int, size: float, speed: float, damage: int, tint: Color
 	element.position = Vector2(rng.randf() * maxf(1.0, _game_width - size), -size)
 	elements_root.add_child(element)
 	element.reset_physics_interpolation()
-	element.setup(kind, size, speed, damage, tint)
+	element.setup(kind, size, fall_speed(speed, size), damage, tint)
+
+
+## The speeds are balanced for a sky of [constant Consts.BALANCED_SKY] px. Scaled
+## to the actual sky, an element of `size` takes exactly as long to land.
+static func fall_speed(speed: float, size: float) -> float:
+	return speed * (Consts.GROUND_Y + size) / (Consts.BALANCED_SKY + size)
 
 
 func _update_elements(delta: float) -> void:
