@@ -51,7 +51,12 @@ var max_health := Consts.INITIAL_MAX_HEALTH
 var max_speed := Consts.MAX_PLAYER_SPEED
 var extra_lives := 0
 var block_chance := 0.0
-var bonus_heal := 0.0
+## Share of rock and meteor damage the nut ignores (chestnut perk).
+var damage_reduction := 0.0
+## Shell HP, top speed and water healing of this run, see `NutStats`.
+var stats := NutStats.new()
+var drops_collected := 0
+var revives := 0
 var water_spawn_interval := Consts.INITIAL_WATER_SPAWN_INTERVAL
 var photosynthesis_level := 0
 var golden_touch_chance := 0.0
@@ -163,14 +168,17 @@ func start_run(id: String) -> void:
 	rocks_destroyed = 0
 	acquired_skills = []
 
-	max_health = Consts.INITIAL_MAX_HEALTH + Characters.stat(character, "max_health")
-	max_speed = Consts.MAX_PLAYER_SPEED + Characters.stat(character, "max_speed")
-	extra_lives = int(Characters.stat(character, "extra_lives"))
-	block_chance = Characters.stat(character, "block_chance")
-	bonus_heal = Characters.stat(character, "bonus_heal")
+	stats = NutStats.new(character)
+	max_health = stats.value("health")
+	max_speed = stats.value("speed")
+	extra_lives = int(Characters.perk(character, "extra_lives"))
+	block_chance = Characters.perk(character, "block_chance")
+	damage_reduction = Characters.perk(character, "damage_reduction")
+	drops_collected = 0
+	revives = 0
 	water_spawn_interval = Consts.INITIAL_WATER_SPAWN_INTERVAL
 	photosynthesis_level = 0
-	golden_touch_chance = Characters.stat(character, "golden_touch_chance")
+	golden_touch_chance = Characters.perk(character, "golden_touch_chance")
 
 	achievements.reset()
 
@@ -206,12 +214,14 @@ func apply_skill(skill: Dictionary) -> void:
 	match skill["id"]:
 		"shellFortification":
 			# Raises the cap only, like the web build; the shell is not refilled.
-			max_health += 5.0
+			stats.add_bonus("health", Skills.FORTIFICATION_BONUS)
+			max_health = stats.value("health")
 			player.max_health = max_health
 		"increasedAgility":
-			max_speed += 45.0
+			stats.add_bonus("speed", Skills.AGILITY_BONUS)
+			max_speed = stats.value("speed")
 		"waterAffinity":
-			bonus_heal += 1.0
+			stats.add_bonus("heal", Skills.WATER_AFFINITY_BONUS)
 		"soothingRains":
 			water_spawn_interval *= 0.9
 		"extraLife":
@@ -350,10 +360,10 @@ func _update_photosynthesis(delta: float) -> void:
 	if _stand_still_timer < 1.0:
 		return
 	_stand_still_timer -= 1.0
-	var amount := float(photosynthesis_level)
+	var amount := snappedf(max_health * Skills.PHOTOSYNTHESIS_RATE * photosynthesis_level, 0.1)
 	var recovered: bool = player.heal(amount)
 	Sfx.play_photosynthesis()
-	floating_text.add("+%d" % int(amount), _player_label_anchor(), Color8(16, 185, 129), 0.8)
+	floating_text.add("+%s" % _format_number(amount), _player_label_anchor(), Color8(16, 185, 129), 0.8)
 	if recovered:
 		achievements.add_progress("shellEvader")
 
@@ -524,19 +534,21 @@ func _resolve_player_collision(element: Node2D) -> void:
 			Sfx.play_block()
 			floating_text.add("BLOCK!", _player_label_anchor(), Color8(96, 165, 250))
 			return
-		_damage_player(float(element.damage), Color8(239, 68, 68))
+		var damage := float(element.damage) * (1.0 - damage_reduction)
+		_damage_player(snappedf(damage, 0.1), Color8(239, 68, 68))
 		return
 
 	# Water and snow heal, snow additionally freezes the nut for a moment.
 	Sfx.play_water_collect()
 	particles.spawn_water_splash(center)
-	var heal := Consts.WATER_HEAL_AMOUNT
+	var heal := stats.value("heal")
 	match season:
 		"summer":
 			heal *= 0.5
 		"autumn":
 			heal *= 1.5
-	heal = snappedf(heal + bonus_heal, 0.1)
+	heal = snappedf(heal, 0.1)
+	drops_collected += 1
 	if element.kind == ElementScript.Kind.SNOW:
 		_slow_timer = 2.0
 	floating_text.add("+%s" % _format_number(heal), _player_label_anchor(), Color8(34, 197, 94))
@@ -636,6 +648,7 @@ func _try_extra_life() -> bool:
 	if extra_lives <= 0:
 		return false
 	extra_lives -= 1
+	revives += 1
 	Sfx.play_resurrect()
 	_flash = 0.8
 	player.revive()
@@ -652,6 +665,9 @@ func _finish_run() -> void:
 		"year": int(months_survived / 12),
 		"month": months_survived % 12,
 		"rocks_destroyed": rocks_destroyed,
+		"month_reached": month_counter,
+		"drops_collected": drops_collected,
+		"revives": revives,
 		"max_health": max_health,
 		"final_speed": max_speed,
 		"acquired_skills": acquired_skills.map(func(skill): return skill["id"]),
@@ -836,7 +852,8 @@ func _update_effects(delta: float) -> void:
 func _on_achievement_completed(entry: Dictionary) -> void:
 	match entry["id"]:
 		"rainDancer":
-			fountains.add(player.center().x, float(entry["target"]))
+			# Scaled by the nut's base shell, so it is worth the same to every nut.
+			fountains.add(player.center().x, float(entry["target"]) * stats.factor("health"))
 		"rockBreaker":
 			player.seismic_slam_ready = true
 		"shellEvader":

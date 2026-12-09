@@ -18,6 +18,9 @@ Your shell takes the damage. When it breaks, the bare seed is left and the next 
 [b][color=#a3e635]Seasons and events[/color][/b]
 Every month you survive lets you pick a skill. The third month of every season brings an event: storms push you around, thunderstorms strike with lightning, earthquakes shake rocks loose, blizzards freeze the ground and meteor showers set it on fire.
 
+[b][color=#a3e635]Nuts and skills[/color][/b]
+Every nut has its own base values for shell, speed and water healing, plus perks such as an extra life or a chance to block. Skills add a percentage of your nut's base value, so a tough nut grows tougher and a fast nut faster. Finish the challenge on a locked card to unlock that nut.
+
 [b][color=#a3e635]Achievements[/color][/b]
 Rain Dancer spawns a healing fountain, Rock Breaker charges a Seismic Slam for your next landing and Escape The Reaper grows an extra shell layer."""
 
@@ -25,7 +28,7 @@ const ABOUT_TEXT := """[b]Pistachio[/b] — a Godot 4 rework of the browser game
 
 The web build (React + Canvas) lives in the repository root; this folder is a stand-alone Godot project that reimplements the same gameplay, characters, skills, weather events and achievements in GDScript.
 
-Scores in this build are stored locally on your device instead of an online leaderboard.
+Scores in this build are stored locally on your device instead of an online leaderboard. New nuts are unlocked by playing: each one has its own challenge, shown on its card.
 
 The nut artwork is hand-drawn as SVG. The UI font is Fredoka (SIL Open Font License)."""
 
@@ -162,6 +165,8 @@ func _give_up() -> void:
 
 
 func _on_character_chosen(id: String) -> void:
+	if not SaveData.is_unlocked(id):
+		return
 	SaveData.set_selected_character(id)
 	_show_start()
 
@@ -172,7 +177,7 @@ func _on_hud_changed() -> void:
 
 func _on_level_up(choices: Array) -> void:
 	Sfx.play_level_up()
-	_level_up_screen.present(_game.month_counter, choices)
+	_level_up_screen.present(_game.month_counter, choices, _game.stats, _game.photosynthesis_level)
 	_set_screen(Screen.LEVEL_UP)
 
 
@@ -184,7 +189,8 @@ func _on_skill_chosen(skill: Dictionary) -> void:
 func _on_run_over(stats: Dictionary) -> void:
 	Sfx.play_game_over()
 	_last_stats = stats
-	_name_entry_screen.present(stats)
+	var unlocked := SaveData.record_run(stats)
+	_name_entry_screen.present(stats, unlocked)
 	_set_screen(Screen.NAME_ENTRY)
 
 

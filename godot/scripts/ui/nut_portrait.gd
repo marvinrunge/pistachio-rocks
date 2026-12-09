@@ -17,6 +17,13 @@ extends Control
 		queue_redraw()
 ## Gentle idle bobbing, handy on the title screen.
 @export var bob := false
+## Draws a dark silhouette instead of the artwork, for nuts not unlocked yet.
+@export var locked := false:
+	set(value):
+		locked = value
+		queue_redraw()
+
+const SILHOUETTE := Color(0.03, 0.06, 0.1, 0.85)
 
 var _seed: Texture2D
 var _left: Texture2D
@@ -53,15 +60,18 @@ func _draw() -> void:
 		origin.y += sin(_time * 2.4) * height * 0.03
 
 	var seed_size := draw_size * 0.85
-	draw_texture_rect(_seed, Rect2(origin + (draw_size - seed_size) * 0.5, seed_size), false)
+	var tint := SILHOUETTE if locked else Color.WHITE
+	draw_texture_rect(_seed, Rect2(origin + (draw_size - seed_size) * 0.5, seed_size), false, tint)
 
 	var angle := deg_to_rad(open * 22.0)
 	var pivot := origin + Vector2(draw_size.x * 0.5, draw_size.y)
-	_draw_half(_left, origin, draw_size, pivot, -angle)
-	_draw_half(_right, origin, draw_size, pivot, angle)
+	_draw_half(_left, origin, draw_size, pivot, -angle, tint)
+	_draw_half(_right, origin, draw_size, pivot, angle, tint)
 
 
-func _draw_half(texture: Texture2D, origin: Vector2, draw_size: Vector2, pivot: Vector2, angle: float) -> void:
+func _draw_half(
+	texture: Texture2D, origin: Vector2, draw_size: Vector2, pivot: Vector2, angle: float, tint: Color
+) -> void:
 	draw_set_transform(pivot, angle, Vector2.ONE)
-	draw_texture_rect(texture, Rect2(origin - pivot, draw_size), false)
+	draw_texture_rect(texture, Rect2(origin - pivot, draw_size), false, tint)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

@@ -55,6 +55,8 @@ func _initialize() -> void:
 func _run() -> void:
 	await _frames_pass(2)
 	await _check_menus()
+	await _check_unlocks()
+	_check_stat_math()
 	for character in Characters.LIST:
 		await _play_character(character["id"])
 	await _tour_events()
@@ -94,6 +96,60 @@ func _check_menus() -> void:
 	_expect(_save_data.get_muted() == muted, "M toggles mute back")
 
 
+# --- Unlocks and stats -------------------------------------------------------
+
+
+func _check_unlocks() -> void:
+	# Start from an empty save; the real one is restored at the end.
+	_save_data._config = ConfigFile.new()
+	_expect(_save_data.is_unlocked(Characters.DEFAULT_ID), "the pistachio is always unlocked")
+	_expect(not _save_data.is_unlocked("chestnut"), "the chestnut starts locked")
+	_expect(_save_data.unlocked_count() == 1, "a fresh save has one nut")
+
+	_main._on_start_action("CharacterButton")
+	await _frames_pass(2)
+	_main.get_node("%CharacterSelect").character_chosen.emit("chestnut")
+	await _frames_pass(2)
+	_expect(_save_data.get_selected_character() == Characters.DEFAULT_ID, "a locked nut cannot be chosen")
+	await _tap("pause")
+
+	var fresh: Array[String] = _save_data.record_run({"month_reached": 4, "rocks_destroyed": 30})
+	_expect(Array(fresh) == ["chestnut"], "reaching month 4 unlocks the chestnut (got %s)" % [fresh])
+	fresh = _save_data.record_run({"month_reached": 2, "rocks_destroyed": 70, "drops_collected": 10})
+	_expect(Array(fresh) == ["walnut"], "100 smashed rocks in total unlock the walnut (got %s)" % [fresh])
+	_expect(_save_data.progress_value("runs") == 2, "runs are counted")
+	_expect(_save_data.progress_value("best_month") == 4, "the best month is kept")
+
+	# Old saves get their progress from the stored high scores.
+	var old := ConfigFile.new()
+	old.set_value("scores", "0.3.0", [{"year": 0, "month": 9, "rocks_destroyed": 120, "score": 300}])
+	_save_data._config = old
+	_save_data._migrate_progress()
+	for id in ["chestnut", "walnut", "almond", "acorn"]:
+		_expect(_save_data.is_unlocked(id), "migration from old scores unlocks %s" % id)
+	_expect(not _save_data.is_unlocked("coconut"), "migration keeps the coconut locked")
+
+	_save_data.unlock_all()
+	_expect(_save_data.unlocked_count() == Characters.LIST.size(), "unlock_all unlocks every nut")
+
+
+func _check_stat_math() -> void:
+	_expect(Characters.LIST.size() == 8, "there are eight nuts")
+	var walnut := NutStats.new(Characters.get_by_id("walnut"))
+	_expect(is_equal_approx(walnut.value("health"), 30.0), "the walnut starts with 30 HP")
+	walnut.add_bonus("health", Skills.FORTIFICATION_BONUS)
+	_expect(is_equal_approx(walnut.value("health"), 37.5), "Shell Fortification gives the walnut +7.5 HP")
+	var pistachio := NutStats.new(Characters.get_by_id("pistachio"))
+	pistachio.add_bonus("health", Skills.FORTIFICATION_BONUS)
+	_expect(is_equal_approx(pistachio.value("health"), 25.0), "Shell Fortification still gives the pistachio +5 HP")
+	var hazelnut := NutStats.new(Characters.get_by_id("hazelnut"))
+	hazelnut.add_bonus("heal", Skills.WATER_AFFINITY_BONUS)
+	_expect(is_equal_approx(hazelnut.value("heal"), 4.5), "Water Affinity gives the hazelnut +1.5 healing")
+	var coconut := Characters.get_by_id("coconut")
+	_expect(Characters.shelled_size(coconut).is_equal_approx(Vector2(50, 60)), "the coconut is a bigger target")
+	_expect(not Skills.describe(Skills.get_by_id("shellFortification"), walnut).is_empty(), "skills describe their effect")
+
+
 # --- Character runs ----------------------------------------------------------
 
 
@@ -109,8 +165,11 @@ func _play_character(id: String) -> void:
 	await _frames_pass(1)
 	_expect(_game.running, "%s run starts" % id)
 	_expect(_game.character_id == id, "run uses %s" % id)
-	var expected_health := Consts.INITIAL_MAX_HEALTH + Characters.stat(Characters.get_by_id(id), "max_health")
-	_expect(is_equal_approx(_game.max_health, expected_health), "%s starts with %d HP" % [id, expected_health])
+	var character := Characters.get_by_id(id)
+	var expected_health := NutStats.new(character).value("health")
+	_expect(is_equal_approx(_game.max_health, expected_health), "%s starts with %s HP" % [id, expected_health])
+	_expect(is_equal_approx(_game.damage_reduction, Characters.perk(character, "damage_reduction")), "%s has its damage perk" % id)
+	_expect(_game.extra_lives == int(Characters.perk(character, "extra_lives")), "%s has its extra lives" % id)
 
 	var runs_before := _runs_over
 	var paused_once := false

@@ -75,6 +75,13 @@ static func _find_focusable(node: Node) -> Control:
 
 
 ## "Year 2, Month 3" style survival time for summaries and tables.
+## Whole numbers without decimals, anything else with one ("37.5").
+static func number(value: float) -> String:
+	if is_equal_approx(value, roundf(value)):
+		return str(int(roundf(value)))
+	return String.num(value, 1)
+
+
 static func survival_text(year: int, month: int) -> String:
 	var parts := PackedStringArray()
 	if year > 0:

@@ -9,9 +9,16 @@ const INPUT_GRACE := 0.6
 
 @onready var _cards: HBoxContainer = %Cards
 
+var _stats: NutStats
+var _photosynthesis_level := 0
 
-func present(month_counter: int, choices: Array) -> void:
+
+## `stats` and `photosynthesis_level` let the cards show what a skill is worth
+## for the nut that is playing.
+func present(month_counter: int, choices: Array, stats: NutStats = null, photosynthesis_level := 0) -> void:
 	%Title.text = "Month %d survived!" % month_counter
+	_stats = stats
+	_photosynthesis_level = photosynthesis_level
 	Ui.clear_children(_cards)
 	var buttons: Array[Button] = []
 	for skill in choices:
@@ -56,7 +63,8 @@ func _build_card(skill: Dictionary) -> Button:
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(title)
 
-	var description := Ui.label(skill["description"], 15, Color(1, 1, 1, 0.85))
+	var text := Skills.describe(skill, _stats, _photosynthesis_level)
+	var description := Ui.label(text, 15, Color(1, 1, 1, 0.85))
 	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	description.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	description.custom_minimum_size = Vector2(190, 0)

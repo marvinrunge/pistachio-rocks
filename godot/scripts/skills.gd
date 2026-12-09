@@ -1,7 +1,8 @@
 ## Skill pools offered at the end of every month.
 ##
-## Mirrors `game/skills.ts` from the web version. `icon` names an SVG in
-## `res://assets/icons/`.
+## Based on `game/skills.ts` from the web version. `icon` names an SVG in
+## `res://assets/icons/`. Unlike the web build, the stat skills add a
+## percentage of the nut's own base value (see `NutStats`).
 class_name Skills
 extends RefCounted
 
@@ -9,14 +10,14 @@ const PERMANENT_POOL := [
 	{
 		"id": "shellFortification",
 		"title": "Shell Fortification",
-		"description": "Permanently increases your maximum Shell HP by 5.",
+		"description": "Permanently increases your maximum Shell HP by 25% of your nut's base.",
 		"color": Color("4ade80"),
 		"icon": "shield",
 	},
 	{
 		"id": "increasedAgility",
 		"title": "Increased Agility",
-		"description": "Permanently increases your maximum movement speed.",
+		"description": "Permanently increases your top speed by 30% of your nut's base.",
 		"color": Color("60a5fa"),
 		"icon": "agility",
 	},
@@ -33,7 +34,7 @@ const EVENT_POOL := [
 	{
 		"id": "waterAffinity",
 		"title": "Water Affinity",
-		"description": "Increases the healing from all water drops by 1. Stacks.",
+		"description": "Water drops heal 50% of your nut's base healing more. Stacks.",
 		"color": Color("38bdf8"),
 		"icon": "droplet",
 	},
@@ -57,7 +58,7 @@ const YEARLY_POOL := [
 	{
 		"id": "photosynthesis",
 		"title": "Photosynthesis",
-		"description": "Regenerate 1 HP for every second you stand still. Stacks.",
+		"description": "Regenerate 5% of your max Shell HP every second you stand still. Stacks.",
 		"color": Color("34d399"),
 		"icon": "sprout",
 	},
@@ -71,6 +72,47 @@ const YEARLY_POOL := [
 ]
 
 const MAX_BLOCK_CHANCE := 0.75
+## Fractions of the nut's base value added per stack.
+const FORTIFICATION_BONUS := 0.25
+const AGILITY_BONUS := 0.3
+const WATER_AFFINITY_BONUS := 0.5
+## Share of the maximum shell HP regenerated per second and stack.
+const PHOTOSYNTHESIS_RATE := 0.05
+
+## Description with the concrete numbers for the nut that is playing, e.g.
+## "+7.5 max Shell HP / 30 » 37.5". Falls back to the generic text.
+static func describe(skill: Dictionary, stats: NutStats, photosynthesis_level := 0) -> String:
+	if stats == null:
+		return skill["description"]
+	match skill["id"]:
+		"shellFortification":
+			return _change_text("max Shell HP", stats, "health", FORTIFICATION_BONUS)
+		"increasedAgility":
+			return _change_text("top speed", stats, "speed", AGILITY_BONUS)
+		"waterAffinity":
+			return _change_text("healing per water drop", stats, "heal", WATER_AFFINITY_BONUS)
+		"photosynthesis":
+			var per_level := stats.value("health") * PHOTOSYNTHESIS_RATE
+			return "Regenerate %s HP every second you stand still (%s » %s HP/s)." % [
+				Ui.number(per_level),
+				Ui.number(per_level * photosynthesis_level),
+				Ui.number(per_level * (photosynthesis_level + 1)),
+			]
+	return skill["description"]
+
+
+static func _change_text(label: String, stats: NutStats, key: String, fraction: float) -> String:
+	var before := stats.value(key)
+	var after := before + stats.gain(key, fraction)
+	var lines := PackedStringArray([
+		"+%s %s" % [Ui.number(after - before), label],
+		"%s » %s" % [Ui.number(before), Ui.number(after)],
+	])
+	# The bonus is a share of the nut's base value, so strong nuts gain more.
+	var factor := stats.factor(key)
+	if not is_equal_approx(factor, 1.0):
+		lines.append("%d%% of the normal bonus" % roundi(factor * 100.0))
+	return "\n".join(lines)
 
 ## Looks a skill up in every pool. Saved scores only need to store the id.
 static func get_by_id(id: String) -> Dictionary:

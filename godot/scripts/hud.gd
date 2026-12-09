@@ -39,7 +39,7 @@ func _ready() -> void:
 	month_fill.bg_color = Color8(250, 204, 21)
 	_month_bar.add_theme_stylebox_override("fill", month_fill)
 	%PauseButton.pressed.connect(func(): pause_pressed.emit())
-	for chip in [["lives", "flame"], ["block", "stone"], ["slam", "burst"], ["shell", "shield_plus"]]:
+	for chip in [["lives", "flame"], ["block", "stone"], ["armour", "shell"], ["slam", "burst"], ["shell", "shield_plus"]]:
 		var widget := Ui.icon_label(chip[1], "", 15)
 		widget.visible = false
 		_status.add_child(widget)
@@ -69,7 +69,7 @@ func refresh(game: Node) -> void:
 	var health: float = game.player.health
 	_health_bar.max_value = max_health
 	_health_bar.value = health
-	_health_label.text = "%d / %d" % [ceili(health), int(game.max_health)]
+	_health_label.text = "%s / %s" % [Ui.number(minf(ceilf(health), game.max_health)), Ui.number(game.max_health)]
 	var ratio := health / max_health
 	var fill: Color = HEALTH_COLORS[2]
 	if ratio < 0.3:
@@ -83,6 +83,7 @@ func refresh(game: Node) -> void:
 
 	_set_chip("lives", game.extra_lives > 0, "x%d" % game.extra_lives)
 	_set_chip("block", game.block_chance > 0.0, "%d%%" % roundi(game.block_chance * 100.0))
+	_set_chip("armour", game.damage_reduction > 0.0, "-%d%%" % roundi(game.damage_reduction * 100.0))
 	_set_chip("slam", game.player.seismic_slam_ready, "SLAM")
 	_set_chip("shell", game.player.has_reinforced_shell, "EXTRA SHELL")
 	_status.visible = _status.get_children().any(func(chip): return chip.visible)

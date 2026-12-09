@@ -1,11 +1,18 @@
-## Playable characters and their starting stats.
+## Playable characters: their base stats, perks and how they are unlocked.
 ##
-## The first three mirror `game/characters/*` from the web version. Every
-## character is drawn from three SVGs in `res://assets/` that share one canvas:
-## `<id>-seed.svg`, `<id>-shell-left.svg` and `<id>-shell-right.svg`.
+## Pistachio, walnut and chestnut are the hand-drawn nuts of the web version.
+## Every character is drawn from three SVGs in `res://assets/` that share one
+## canvas: `<id>-seed.svg`, `<id>-shell-left.svg` and `<id>-shell-right.svg`.
 ##
-## Supported stat keys: `max_health`, `max_speed`, `extra_lives`,
-## `block_chance`, `bonus_heal` and `golden_touch_chance`.
+## `base` holds multipliers on the shared base values (see `NutStats.BASE`):
+## `health`, `speed` and `heal`. Skills add a percentage of these base values,
+## so a nut keeps its strengths for the whole run.
+##
+## `perks` are flat extras: `extra_lives`, `block_chance`, `damage_reduction`
+## and `golden_touch_chance`.
+##
+## `unlock` names a lifetime progress value from `SaveData.progress_value()`
+## and the target it has to reach. The first nut has no requirement.
 class_name Characters
 extends RefCounted
 
@@ -16,50 +23,68 @@ const LIST := [
 		"id": "pistachio",
 		"name": "Pistachio",
 		"description": "The original nut. Balanced and classic.",
-		"width_scale": 1.0,
-		"stats": {},
+		"base": {},
+		"perks": {},
+		"unlock": {},
+	},
+	{
+		"id": "chestnut",
+		"name": "Chestnut",
+		"description": "Its spiky husk blunts every rock that lands on it.",
+		"base": {},
+		"perks": {"damage_reduction": 0.2},
+		"unlock": {"key": "best_month", "target": 4, "text": "Reach month 4: survive the first storm"},
 	},
 	{
 		"id": "walnut",
 		"name": "Walnut",
 		"description": "A tough nut to crack but a bit sluggish.",
 		"width_scale": 1.1,
-		"stats": {"max_health": 10.0, "max_speed": -20.0},
+		"base": {"health": 1.5, "speed": 0.875},
+		"perks": {},
+		"unlock": {"key": "total_rocks", "target": 100, "text": "Smash 100 rocks in total"},
 	},
 	{
-		"id": "chestnut",
-		"name": "Chestnut",
-		"description": "Spiky husk, soft heart. A dependable all-rounder.",
-		"width_scale": 1.0,
-		"stats": {},
+		"id": "hazelnut",
+		"name": "Hazelnut",
+		"description": "Drinks deep: every water drop heals a lot more.",
+		"base": {"health": 0.9, "heal": 1.5},
+		"perks": {},
+		"unlock": {"key": "total_drops", "target": 75, "text": "Collect 75 water drops in total"},
 	},
 	{
 		"id": "almond",
 		"name": "Almond",
 		"description": "Slim and swift, but its thin shell cracks sooner.",
-		"width_scale": 1.0,
-		"stats": {"max_speed": 30.0, "max_health": -4.0},
-	},
-	{
-		"id": "hazelnut",
-		"name": "Hazelnut",
-		"description": "Drinks deep: every water drop heals a little more.",
-		"width_scale": 1.0,
-		"stats": {"bonus_heal": 1.0, "max_health": -2.0},
+		"base": {"health": 0.8, "speed": 1.2},
+		"perks": {},
+		"unlock": {"key": "best_month", "target": 7, "text": "Reach month 7 in a single run"},
 	},
 	{
 		"id": "peanut",
 		"name": "Peanut",
 		"description": "Two kernels in one pod: starts with a spare life.",
-		"width_scale": 1.0,
-		"stats": {"extra_lives": 1.0, "max_health": -6.0},
+		"base": {"health": 0.7},
+		"perks": {"extra_lives": 1},
+		"unlock": {"key": "total_revives", "target": 1, "text": "Get revived by a Phoenix Kernel"},
 	},
 	{
 		"id": "acorn",
 		"name": "Acorn",
 		"description": "Its sturdy cap shrugs off some rocks. Not the fastest.",
-		"width_scale": 1.0,
-		"stats": {"block_chance": 0.15, "max_speed": -15.0},
+		"base": {"speed": 0.9},
+		"perks": {"block_chance": 0.15},
+		"unlock": {"key": "best_month", "target": 10, "text": "Reach month 10: survive the earthquake"},
+	},
+	{
+		"id": "coconut",
+		"name": "Coconut",
+		"description": "Huge, heavy and full of coconut water. Hard to miss.",
+		"width_scale": 1.25,
+		"height_scale": 1.2,
+		"base": {"health": 2.0, "speed": 0.8, "heal": 1.25},
+		"perks": {},
+		"unlock": {"key": "best_month", "target": 13, "text": "Survive a whole year"},
 	},
 ]
 
@@ -70,44 +95,54 @@ static func get_by_id(id: String) -> Dictionary:
 			return character
 	return LIST[0]
 
+static func width_scale(character: Dictionary) -> float:
+	return float(character.get("width_scale", 1.0))
+
+static func height_scale(character: Dictionary) -> float:
+	return float(character.get("height_scale", 1.0))
+
 ## Axis-aligned hitbox of a character while it still wears its shell.
 static func shelled_size(character: Dictionary) -> Vector2:
-	return Vector2(Consts.PLAYER_WIDTH * float(character["width_scale"]), Consts.PLAYER_HEIGHT)
+	return Vector2(
+		Consts.PLAYER_WIDTH * width_scale(character), Consts.PLAYER_HEIGHT * height_scale(character)
+	)
 
 ## Axis-aligned hitbox of a character after its shell broke off.
 static func naked_size(character: Dictionary) -> Vector2:
 	return Vector2(
-		Consts.NAKED_PLAYER_WIDTH * float(character["width_scale"]), Consts.NAKED_PLAYER_HEIGHT
+		Consts.NAKED_PLAYER_WIDTH * width_scale(character),
+		Consts.NAKED_PLAYER_HEIGHT * height_scale(character)
 	)
 
-## Reads a starting stat modifier, defaulting to 0 when the character has none.
-static func stat(character: Dictionary, key: String) -> float:
-	var stats: Dictionary = character["stats"]
-	return float(stats.get(key, 0.0))
+## Multiplier on one of the shared base values; 1.0 when the nut has none.
+static func base_factor(character: Dictionary, key: String) -> float:
+	var base: Dictionary = character.get("base", {})
+	return float(base.get(key, 1.0))
+
+## Flat starting perk, 0 when the nut has none.
+static func perk(character: Dictionary, key: String) -> float:
+	var perks: Dictionary = character.get("perks", {})
+	return float(perks.get(key, 0.0))
 
 ## Loads one of the character's three textures: "seed", "shell-left" or "shell-right".
 static func texture(id: String, part: String) -> Texture2D:
 	return load("res://assets/%s-%s.svg" % [id, part])
 
-## Human readable summary of the starting modifiers, one entry per stat.
-static func describe_stats(character: Dictionary) -> PackedStringArray:
+## Short descriptions of the flat perks, e.g. "+1 extra life".
+static func describe_perks(character: Dictionary) -> PackedStringArray:
 	var lines := PackedStringArray()
-	var health := stat(character, "max_health")
-	var speed := stat(character, "max_speed")
-	var lives := stat(character, "extra_lives")
-	var block := stat(character, "block_chance")
-	var heal := stat(character, "bonus_heal")
-	var golden := stat(character, "golden_touch_chance")
-	if not is_zero_approx(health):
-		lines.append("%+d shell HP" % int(health))
-	if not is_zero_approx(speed):
-		lines.append("%+d speed" % int(speed))
+	var lives := perk(character, "extra_lives")
+	var block := perk(character, "block_chance")
+	var armour := perk(character, "damage_reduction")
+	var golden := perk(character, "golden_touch_chance")
 	if lives > 0.0:
 		lines.append("+%d extra life" % int(lives))
 	if block > 0.0:
-		lines.append("%d%% block" % roundi(block * 100.0))
-	if heal > 0.0:
-		lines.append("+%d water heal" % int(heal))
+		lines.append("%d%% block chance" % roundi(block * 100.0))
+	if armour > 0.0:
+		lines.append("-%d%% rock damage" % roundi(armour * 100.0))
 	if golden > 0.0:
 		lines.append("%d%% golden touch" % roundi(golden * 100.0))
+	if width_scale(character) > 1.15:
+		lines.append("Bigger target")
 	return lines

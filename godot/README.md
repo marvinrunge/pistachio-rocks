@@ -34,22 +34,47 @@ focus, `Enter` / bottom face button to confirm).
 
 ## Characters
 
-| Nut | Perk | Trade-off |
-| :-- | :--- | :-------- |
-| Pistachio | Balanced classic | — |
-| Walnut | +10 shell HP | −20 speed |
-| Chestnut | Dependable all-rounder | — |
-| Almond | +30 speed | −4 shell HP |
-| Hazelnut | +1 HP from every water drop | −2 shell HP |
-| Peanut | Starts with an extra life | −6 shell HP |
-| Acorn | 15 % chance to block a rock | −15 speed |
+Only the pistachio is available at first. Each other nut has its own challenge,
+and its card in the nut menu shows the progress. Progress counts across all runs
+and is saved with the high scores. Old save files get their progress from the
+stored high scores once.
 
-The numbers live in `scripts/characters.gd`. Pistachio, walnut and chestnut
-are the hand-drawn originals shared with the web build. Almond, hazelnut, peanut and
-acorn were added for this build in the same format, and the web version does not
-have them. Every nut consists of three SVGs with an identical canvas:
+| Nut | Shell | Speed | Water | Perk | Unlocked by |
+| :-- | --: | --: | --: | :-- | :-- |
+| Pistachio | 100 % | 100 % | 100 % | — | available from the start |
+| Chestnut | 100 % | 100 % | 100 % | Spiky husk: −20 % rock damage | reaching month 4 |
+| Walnut | 150 % | 87.5 % | 100 % | — | smashing 100 rocks in total |
+| Hazelnut | 90 % | 100 % | 150 % | — | collecting 75 water drops in total |
+| Almond | 80 % | 120 % | 100 % | — | reaching month 7 in one run |
+| Peanut | 70 % | 100 % | 100 % | +1 extra life | being revived by a Phoenix Kernel |
+| Acorn | 100 % | 90 % | 100 % | 15 % block chance | reaching month 10 |
+| Coconut | 200 % | 80 % | 125 % | Bigger target | surviving a whole year (month 13) |
+
+The percentages multiply the base values: 20 shell HP, a top speed of 160 and 2 HP
+per water drop. Everything lives in `scripts/characters.gd`.
+
+Pistachio, walnut and chestnut are the hand-drawn originals shared with the web
+build. Almond, hazelnut, peanut, acorn and coconut were added for this build in the
+same format, and the web version does not have them. Every nut consists of three SVGs with an identical canvas:
 `<id>-seed.svg`, `<id>-shell-left.svg` and `<id>-shell-right.svg`. The halves are
-drawn on top of the seed and swing open around the bottom centre.
+drawn on top of the seed and swing open around the bottom centre. The art keeps
+its aspect ratio; `width_scale` and `height_scale` only change the hitbox
+(the coconut uses both).
+
+### Skills scale with the nut
+
+The stat skills add a percentage of the nut's **own base value** (`scripts/nut_stats.gd`).
+The gap between strong and weak nuts therefore stays the same for the whole run:
+
+| Skill | Bonus per pick | Pistachio | Walnut | Peanut |
+| :-- | :-- | --: | --: | --: |
+| Shell Fortification | +25 % of base shell HP | +5 | +7.5 | +3.5 |
+| Increased Agility | +30 % of base top speed | +48 | +42 | +48 |
+| Water Affinity | +50 % of base water healing | +1 | +1 | +1 |
+| Photosynthesis | 5 % of max shell HP per second standing still | 1 HP/s | 1.5 HP/s | 0.7 HP/s |
+
+Soothing Rains, Stone Shell, Phoenix Kernel and Golden Touch work as in the web
+version. The level-up cards show the exact numbers for the nut you are playing.
 
 ## Layout
 
@@ -61,7 +86,9 @@ theme/         main_theme.tres: the project-wide UI theme
 scenes/        Scene files (game world, HUD and the UI screens)
 scripts/       Gameplay logic
   consts.gd              Tuning values (mirrors ../constants.ts)
-  characters.gd          Playable nuts and their stat modifiers
+  characters.gd          Playable nuts: base values, perks, unlock challenges
+  nut_stats.gd           Shell, speed and healing of a run, with skill bonuses
+  unlocks.gd             Unlock requirement helpers
   skills.gd              Level-up skill pools (mirrors ../game/skills.ts)
   achievements.gd        In-run achievements and their rewards
   game.gd                Run orchestration: spawning, collisions, seasons, events
@@ -88,9 +115,10 @@ godot --headless --path . --import
 godot --headless --path . --fixed-fps 60 -s res://tests/smoke_test.gd
 ```
 
-The smoke test loads the real main scene. It walks every menu, lets a simple bot
-play a run with each character, and then plays through a year and a half of game
-time so that every season and weather event runs at least once. Invariants are
+The smoke test loads the real main scene and walks every menu. It checks the
+unlock rules, the save migration and the stat maths. It then lets a simple bot
+play a run with each nut and plays through a year and a half of game time, so
+that every season and weather event runs at least once. Invariants are
 checked on every frame, and the process exits with a non-zero code if one fails.
 Your local save file is restored afterwards. CI runs the test before exporting and
 also fails on any `SCRIPT ERROR` in the log.
@@ -101,11 +129,13 @@ also fails on any `SCRIPT ERROR` in the log.
   leaderboard, so the game works entirely offline.
 - Sound effects are synthesised into `AudioStreamWAV` buffers instead of using the
   Web Audio API. Each sound is rendered once, spread over the first frames.
-- Four extra characters (almond, hazelnut, peanut, acorn).
+- Five extra nuts (almond, hazelnut, peanut, acorn, coconut). The chestnut has a
+  perk of its own, and nuts are unlocked by playing.
+- Skills scale with the nut's base values instead of adding fixed amounts.
 - A pause menu, auto-pause on focus loss, full screen toggle and complete
   keyboard / gamepad navigation in the menus.
 
-Everything else follows the same formulas as the web version: skills, achievements,
+Everything else follows the same formulas as the web version: achievements,
 seasons, weather events and the difficulty curve.
 
 ## Exporting

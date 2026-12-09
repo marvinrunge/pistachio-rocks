@@ -58,7 +58,8 @@ const MONTH_DURATION := 30.0
 const MAX_PARTICLES := 800
 
 # --- Versioning ---
-const GAME_VERSION := "0.3.0"
+## High scores are kept per version, so a balance change starts a fresh table.
+const GAME_VERSION := "0.4.0"
 
 # --- Seasons ---
 const SEASONS := ["spring", "summer", "autumn", "winter"]

@@ -33,7 +33,7 @@ mouse_filter = 2
 
 [node name="Column" type="VBoxContainer" parent="Center"]
 layout_mode = 2
-theme_override_constants/separation = 14
+theme_override_constants/separation = 10
 
 [node name="Title" type="Label" parent="Center/Column"]
 layout_mode = 2
@@ -41,13 +41,35 @@ theme_type_variation = &"HeaderLabel"
 text = "Choose your nut"
 horizontal_alignment = 1
 
-[node name="CardGrid" type="GridContainer" parent="Center/Column"]
+[node name="Progress" type="Label" parent="Center/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 0.65)
+theme_override_font_sizes/font_size = 15
+text = "1 / 8 nuts unlocked"
+horizontal_alignment = 1
+
+[node name="Scroll" type="ScrollContainer" parent="Center/Column"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 4
+horizontal_scroll_mode = 0
+
+[node name="CardGrid" type="GridContainer" parent="Center/Column/Scroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 6
 theme_override_constants/h_separation = 12
 theme_override_constants/v_separation = 12
 columns = 4
+
+[node name="Info" type="Label" parent="Center/Column"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 24)
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 0.85)
+theme_override_font_sizes/font_size = 16
+horizontal_alignment = 1
 
 [node name="BackButton" type="Button" parent="Center/Column"]
 unique_name_in_owner = true

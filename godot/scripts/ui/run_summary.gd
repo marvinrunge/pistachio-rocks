@@ -23,7 +23,7 @@ static func build(stats: Dictionary) -> VBoxContainer:
 		["Survived", Ui.survival_text(int(stats.get("year", 0)), int(stats.get("month", 0)))],
 		["Nut", str(character["name"])],
 		["Rocks smashed", str(int(stats.get("rocks_destroyed", 0)))],
-		["Max shell HP", str(int(stats.get("max_health", Consts.INITIAL_MAX_HEALTH)))],
+		["Max shell HP", Ui.number(float(stats.get("max_health", Consts.INITIAL_MAX_HEALTH)))],
 		["Final speed", "%d%%" % speed_percent],
 	]
 	for row in rows:
