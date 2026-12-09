@@ -12,13 +12,15 @@ the shared composite action [`.github/actions/setup-godot`](../.github/actions/s
 | [Android](../.github/workflows/android.yml) | `main`, pull requests | `pistachio-android-debug` (debug APK) | optional `ANDROID_DEBUG_KEYSTORE_BASE64` |
 | [Android release](../.github/workflows/android-release.yml) | `v*` tags, manual | signed AAB + APK, upload to Google Play | `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` |
 | [iOS](../.github/workflows/ios.yml) | `v*` tags, manual | Xcode project, unsigned or signed `.ipa`, TestFlight upload | optional, see [iOS](#-ios-optional) |
+| [Backend](../.github/workflows/backend.yml) | pushes and pull requests touching `functions/`, the Firebase config or the game | emulator tests of the online leaderboard (functions and Godot client), deploy of the functions and Firestore config from `main` | `FIREBASE_SERVICE_ACCOUNT` (with the [extra roles](#service-account-roles)) |
 
 Every workflow can also be started by hand under **Actions → (workflow) → Run workflow**
 once it is on the default branch. Artifacts are attached to each run.
 
 ## Cutting a release
 
-1. Bump `GAME_VERSION` in `godot/scripts/consts.gd` and commit.
+1. Bump `GAME_VERSION` in `godot/scripts/consts.gd` and commit. High scores, on the device
+   and on the world leaderboard, are kept per version, so a new version starts empty lists.
 2. Tag and push:
    ```bash
    git tag v0.5.0
@@ -88,9 +90,11 @@ content-hashed) and `.wasm` as `application/wasm`. The single-threaded export ne
 cross-origin isolation (COOP/COEP) headers. Returning players load the game from the PWA cache
 and get a new version once they close all game tabs and open it again.
 
-The old Firebase Cloud Functions and Firestore rules of the retired React version are no longer
-in this repository. Anything still deployed in the Firebase project has to be removed in the
-Firebase console (or with `firebase functions:delete`).
+The web build talks to the online leaderboard functions in the same Firebase project; they are
+built and deployed separately, see [Online leaderboard backend](#-online-leaderboard-backend).
+Append `?leaderboard=off` to the URL to play without it (the CI boot check does that), or
+`?leaderboard=http://127.0.0.1:5001/pistachio-rocksgit-75387-5c432/europe-west3` to use the
+local emulators (only `localhost` and `127.0.0.1` addresses are accepted).
 
 ---
 
@@ -182,7 +186,9 @@ installing the other.
    ```
 3. **Create the app in [Play Console](https://play.google.com/console)**: Create app → name
    "Pistachio", type Game, free. Work through the "Set up your app" tasks (privacy policy, app
-   access, ads, content rating, target audience, data safety, store listing).
+   access, ads, content rating, target audience, data safety, store listing). For data safety:
+   runs posted to the world leaderboard send the chosen name and the game stats of the run
+   (no account, no device ID); posting is optional and can be switched off on the name entry.
 4. **Make the first upload by hand.** The Play API cannot create an app's first release.
    Run *Android release* manually once before adding the Play secret, download the
    `pistachio-android-aab` artifact, then in Play Console go to Test and release → Testing →
@@ -284,7 +290,9 @@ this way expire after 7 days.
 
 The certificate and the profile expire after one year: create new ones and update the two
 secrets. Before a public App Store release, App Store Connect also needs screenshots (iPhone
-and iPad), a privacy policy URL, the age rating and the App Privacy answers.
+and iPad), a privacy policy URL, the age rating and the App Privacy answers (see the data
+safety note under [Android](#-android): the world leaderboard stores the name and stats of
+posted runs).
 
 ---
 
@@ -301,11 +309,18 @@ for runs and the index exemptions for the array fields.
 
 | Event | Jobs |
 | :--- | :--- |
-| Pull request or push touching `functions/`, `firestore.*`, `firebase.json`, `.firebaserc` or the workflow | lint (ESLint + type check), build, tests against the Firestore and Functions emulators |
-| Push to `main` (same paths), manual run on `main` | the same, then `firebase deploy --only functions,firestore` |
+| Pull request or push touching `functions/`, `firestore.*`, `firebase.json`, `.firebaserc`, `godot/`, the `setup-godot` action or the workflow | lint (ESLint + type check), build, tests against the Firestore and Functions emulators, then the Godot client test ([`godot/tests/online_test.gd`](../godot/tests/online_test.gd)) against the same emulators |
+| Push to `main` that changes a backend file (anything above except `godot/` and the action), manual run on `main` | the same, then `firebase deploy --only functions,firestore` |
 
 Without the `FIREBASE_SERVICE_ACCOUNT` secret the deploy is skipped with a notice. Runs on `main`
 are queued, never cancelled, so a started deploy always finishes.
+
+The game reaches the functions through the `Leaderboard` autoload
+([`godot/scripts/leaderboard.gd`](../godot/scripts/leaderboard.gd)): `start` when a run begins,
+`submit` after the name entry (only if the player left "Show this run on the world leaderboard"
+switched on) and `scores` for the World tab of the high scores. Tests and local builds point it
+elsewhere with `--leaderboard-url=<url>` after `--` on the Godot command line or the environment
+variable `PISTACHIO_LEADERBOARD_URL`; the value `off` turns it off.
 
 ### API
 
@@ -364,6 +379,16 @@ npm run emulators   # serves http://127.0.0.1:5001/pistachio-rocksgit-75387-5c43
 The emulators need Java 21 or newer; the Firestore emulator is downloaded to
 `~/.cache/firebase/emulators` on first use. The tests move a run's `created_at` back in time
 through the Admin SDK to check the time limit; the functions have no test backdoor.
+
+The Godot client test plays through the real menus against the emulators. It refuses to run
+against the production URL:
+
+```bash
+cd functions
+npx firebase emulators:exec --only functions,firestore \
+  "godot --headless --path ../godot -s res://tests/online_test.gd -- \
+   --leaderboard-url=http://127.0.0.1:5001/pistachio-rocksgit-75387-5c432/europe-west3"
+```
 
 ### Deploying
 

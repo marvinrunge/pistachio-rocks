@@ -170,6 +170,10 @@ static func run_payload(stats: Dictionary, player_name: String) -> Dictionary:
 func call_function(function_name: String, data: Dictionary) -> Dictionary:
 	if not is_enabled():
 		return _failure("OFFLINE", "The online leaderboard is turned off.")
+	if not is_inside_tree():
+		# An HTTPRequest only works inside the scene tree (matters for scripts
+		# that call in before the autoloads are ready).
+		await ready
 	var request := HTTPRequest.new()
 	request.timeout = TIMEOUT
 	add_child(request)

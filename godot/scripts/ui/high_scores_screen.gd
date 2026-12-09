@@ -29,8 +29,14 @@ var _fetch_serial := 0
 
 func _ready() -> void:
 	var group := ButtonGroup.new()
-	%DeviceTab.button_group = group
-	%WorldTab.button_group = group
+	for tab in [%DeviceTab, %WorldTab]:
+		tab.button_group = group
+		# The selected tab uses the accent style; the theme's plain "pressed"
+		# look is too close to the normal one.
+		tab.add_theme_stylebox_override("pressed", get_theme_stylebox("normal", "AccentButton"))
+		tab.add_theme_stylebox_override("hover_pressed", get_theme_stylebox("hover", "AccentButton"))
+		tab.add_theme_color_override("font_pressed_color", get_theme_color("font_color", "AccentButton"))
+		tab.add_theme_color_override("font_hover_pressed_color", get_theme_color("font_hover_color", "AccentButton"))
 	%DeviceTab.pressed.connect(func(): _switch_to(Tab.DEVICE))
 	%WorldTab.pressed.connect(func(): _switch_to(Tab.WORLD))
 	%BackButton.pressed.connect(func():
@@ -122,7 +128,7 @@ func _render_device() -> void:
 	if scores.is_empty():
 		_show_message("No runs yet. Go crack some rocks!")
 		return
-	_show_table(scores, _local_rank)
+	_show_table(scores, _local_rank - 1, false)
 
 
 func _render_world() -> void:
@@ -158,12 +164,12 @@ func _render_world() -> void:
 		_show_message("Nobody has posted a run yet. Be the first!")
 		return
 
-	var highlight := 0
+	var highlight := -1
 	for i in entries.size():
 		if not own_id.is_empty() and str(entries[i].get("id", "")) == own_id:
-			highlight = i + 1
-	_show_table(entries, highlight)
-	if own_rank > entries.size() and highlight == 0:
+			highlight = i
+	_show_table(entries, highlight, true)
+	if own_rank > 0 and highlight == -1:
 		# The new run did not make the top list: show it below, with its rank.
 		var gap := Ui.label("...", 18, Color(1, 1, 1, 0.4))
 		gap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -207,18 +213,22 @@ func _show_message(text: String) -> void:
 	(%WorldTab if _tab == Tab.WORLD else %DeviceTab).grab_focus.call_deferred()
 
 
-func _show_table(entries: Array, highlight_rank: int) -> void:
+## Lists `entries` (best first) and highlights the one at `highlight_index`.
+## With `shared_ranks`, equal scores share a rank like on the server.
+func _show_table(entries: Array, highlight_index: int, shared_ranks: bool) -> void:
 	%Hint.visible = true
 	_rows.add_child(_header())
 	var focus_target: Control = null
+	var rank := 0
 	for i in entries.size():
-		var rank := i + 1
-		var row := _build_row(rank, entries[i], rank == highlight_rank)
+		if not shared_ranks or i == 0 or int(entries[i].get("score", 0)) != int(entries[i - 1].get("score", 0)):
+			rank = i + 1
+		var row := _build_row(rank, entries[i], i == highlight_index)
 		_rows.add_child(row)
-		if focus_target == null or rank == highlight_rank:
+		if focus_target == null or i == highlight_index:
 			focus_target = row
 	focus_target.grab_focus.call_deferred()
-	if highlight_rank > 0:
+	if highlight_index >= 0:
 		_scroll_into_view(focus_target)
 
 

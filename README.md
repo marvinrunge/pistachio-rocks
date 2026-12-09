@@ -51,6 +51,7 @@ GitHub Actions builds every platform from the same Godot project:
 | Android | [`android.yml`](.github/workflows/android.yml) | debug APK for testers |
 | Google Play | [`android-release.yml`](.github/workflows/android-release.yml) | signed AAB uploaded to Google Play on `v*` tags |
 | iOS (optional) | [`ios.yml`](.github/workflows/ios.yml) | Xcode project, signed `.ipa` and TestFlight upload with an Apple Developer account |
+| Online leaderboard | [`backend.yml`](.github/workflows/backend.yml) | Cloud Functions and Firestore config in [`functions/`](functions/), tested against the Firebase emulators and deployed from `main` |
 
 A smoke test ([`test.yml`](.github/workflows/test.yml)) runs on every change. Pushing a tag
 such as `v0.5.0` builds all platforms and attaches them to a GitHub release. The required
