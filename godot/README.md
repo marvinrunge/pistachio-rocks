@@ -109,6 +109,7 @@ scripts/       Gameplay logic
   leaderboard.gd         World leaderboard client (autoload, see below)
   ui/                    Menu screens and shared UI helpers
 tests/         Headless smoke test and the online leaderboard test
+tools/         make_icons.gd: renders every app icon (not packed into the game)
 ```
 
 ## Testing
@@ -175,6 +176,14 @@ Platform files that are not part of the game live in `platform/` (Windows icon, 
 launcher icons, iOS app icon, the web boot check and share image). Every folder there
 has a `.gdignore`, so Godot neither imports them nor packs them into the game data;
 the export presets still read the icons from there.
+
+The app icon is the pistachio (`assets/pistachio-*.svg`) on a grey stone. `icon.svg`
+(window icon, web favicon and PWA icons) and every icon in `platform/` are rendered by one
+script, with the same SVG renderer the game uses. Run it again after changing the artwork:
+
+```bash
+godot --headless --path godot -s res://tools/make_icons.gd
+```
 
 CI builds every preset with GitHub Actions. The workflows, the required secrets and the
 store setup are described in [`../docs/RELEASING.md`](../docs/RELEASING.md).

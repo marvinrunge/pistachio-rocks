@@ -103,8 +103,8 @@ local emulators (only `localhost` and `127.0.0.1` addresses are accepted).
 `.github/workflows/windows.yml` exports the **Windows Desktop** preset on `ubuntu-latest` to a
 single `Pistachio.exe` (x86_64, game data embedded).
 
-- Godot writes the icon (`godot/platform/windows/icon.ico`, rendered from `godot/icon.svg`)
-  and the version info into the exe. File and product version come from `GAME_VERSION`
+- Godot writes the icon (`godot/platform/windows/icon.ico`, rendered with the other app
+  icons by `godot/tools/make_icons.gd`) and the version info into the exe. File and product version come from `GAME_VERSION`
   in `godot/scripts/consts.gd` (`0.4.0` becomes `0.4.0.0`).
 - The job checks that the result is an x86-64 Windows executable with the expected
   version info, icon sizes and embedded game data, then uploads the **`pistachio-windows`**
