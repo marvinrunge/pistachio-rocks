@@ -285,3 +285,147 @@ this way expire after 7 days.
 The certificate and the profile expire after one year: create new ones and update the two
 secrets. Before a public App Store release, App Store Connect also needs screenshots (iPhone
 and iPad), a privacy policy URL, the age rating and the App Privacy answers.
+
+---
+
+## 🏆 Online leaderboard backend
+
+The online leaderboard runs on Cloud Functions for Firebase (2nd gen, Node.js 22) and Cloud
+Firestore in the same Firebase project as the website. The code lives in [`functions/`](../functions/)
+(TypeScript, `firebase-functions` v7, `firebase-admin`); [`firestore.rules`](../firestore.rules)
+denies every client read and write, so only the functions (Admin SDK) touch the data.
+[`firestore.indexes.json`](../firestore.indexes.json) holds the composite indexes, the TTL policy
+for runs and the index exemptions for the array fields.
+
+`.github/workflows/backend.yml`:
+
+| Event | Jobs |
+| :--- | :--- |
+| Pull request or push touching `functions/`, `firestore.*`, `firebase.json`, `.firebaserc` or the workflow | lint (ESLint + type check), build, tests against the Firestore and Functions emulators |
+| Push to `main` (same paths), manual run on `main` | the same, then `firebase deploy --only functions,firestore` |
+
+Without the `FIREBASE_SERVICE_ACCOUNT` secret the deploy is skipped with a notice. Runs on `main`
+are queued, never cancelled, so a started deploy always finishes.
+
+### API
+
+Three callable functions in `europe-west3`, all with CORS enabled for any origin, at most 10
+instances, no Firebase Auth or App Check. They follow the
+[callable protocol](https://firebase.google.com/docs/functions/callable-reference):
+`POST https://europe-west3-pistachio-rocksgit-75387-5c432.cloudfunctions.net/<name>` with
+`Content-Type: application/json` and the body `{"data": {...}}`. Success is HTTP 200
+`{"result": ...}`, errors are `{"error": {"status": "...", "message": "..."}}`.
+
+| Function | `data` | `result` |
+| :-- | :-- | :-- |
+| `start` | `{version, character_id}` | `{session_id}` |
+| `submit` | `{session_id, name, score, year, month, month_reached, rocks_destroyed, drops_collected, revives, max_health, final_speed, acquired_skills: [id], achievements: [{id, level}], character_id, version}` | `{rank, total, entry}` |
+| `scores` | `{version, limit?}` (default 20, at most 50) | `{version, total, entries: [entry]}`, best score first, earlier entry first on equal scores |
+
+An `entry` is `{id, name, score, year, month, month_reached, rocks_destroyed, drops_collected,
+revives, max_health, final_speed, acquired_skills, achievements, character_id, version, date}` with
+`date` as an ISO-8601 string. `rank` is 1 + the number of entries of the same version with a
+strictly higher score, `total` the number of entries of that version.
+
+| Status | When |
+| :-- | :-- |
+| `INVALID_ARGUMENT` | wrong JSON type or missing field; `version`/`character_id` not matching `^[A-Za-z0-9._-]{1,32}$` (`start`, `scores`); `limit` not a positive integer; `version` differs from the run's. A malformed `submit` does not use up the run, a version mismatch does. |
+| `NOT_FOUND` | unknown or expired run (runs expire 8 hours after `start`) |
+| `FAILED_PRECONDITION` | the run was already submitted (accepted or rejected) |
+| `PERMISSION_DENIED` | the result is not plausible (see below); the run is used up |
+| `INTERNAL` | anything unexpected |
+
+`submit` checks, with `months = year * 12 + month` and `elapsed` = server seconds since `start`:
+`month` 0–11, `year` ≥ 0, `months` ≤ 1000, `month_reached` = `months` or `months + 1`,
+`months * 30 ≤ elapsed + 60`, `rocks_destroyed ≤ 10 * (months * 30 + 30) + 50`,
+`score ≤ (months + 1) * 30 + rocks_destroyed * 100 + 5000`, all counts ≥ 0, `revives` ≤ 50,
+`drops_collected` ≤ 100000, `max_health` and `final_speed` finite and 0–100000, at most 1100 skill
+ids and 20 achievements (level 1–1000), skill and achievement ids matching
+`^[A-Za-z0-9._-]{1,40}$`, `character_id` matching `^[A-Za-z0-9._-]{1,32}$`. The name is
+NFC-normalised, control and format characters (zero-width, bidi overrides) are removed, whitespace
+is collapsed and trimmed, and the result is cut to 20 code points; an empty name becomes
+"Anonymous Nut". The constants are in [`functions/src/config.ts`](../functions/src/config.ts).
+
+Collections: `runs` (one document per `start`: `created_at`, `expire_at`, `status` `pending` →
+`used`; deleted by the TTL policy on `expire_at`, usually within a day of expiring) and
+`leaderboard` (one document per accepted score). The collections `scores` and `sessions` of the
+retired React version are not read any more.
+
+### Local development and tests
+
+```bash
+cd functions
+npm ci
+npm run lint        # ESLint and a type check of the sources and tests
+npm test            # builds, starts the Firestore and Functions emulators, runs test/*.test.mts
+npm run emulators   # serves http://127.0.0.1:5001/pistachio-rocksgit-75387-5c432/europe-west3/<name>
+```
+
+The emulators need Java 21 or newer; the Firestore emulator is downloaded to
+`~/.cache/firebase/emulators` on first use. The tests move a run's `created_at` back in time
+through the Admin SDK to check the time limit; the functions have no test backdoor.
+
+### Deploying
+
+CI runs, from `functions/` (so `npx` uses the Firebase CLI version from `package-lock.json`):
+
+```bash
+npx firebase-tools deploy --only functions,firestore --project pistachio-rocksgit-75387-5c432 --non-interactive --force
+```
+
+The `firestore` target deploys the rules, the indexes, the field overrides and the TTL policy.
+`--force` confirms what a non-interactive deploy would otherwise refuse or skip: it deletes
+Firestore indexes and field overrides that are not in `firestore.indexes.json` (on the first
+deploy: the indexes of the old `scores` collection and any TTL policy set by hand in the console),
+deletes functions of the `default` codebase that are no longer in `functions/src`, and sets up
+the Artifact Registry cleanup policy for the function images if there is none (without `--force`
+a non-interactive deploy fails at that point). The predeploy hooks in `firebase.json` lint and
+build the functions first.
+
+The functions `start`, `submit` and `scores` replace the 2nd gen functions of the same names that
+the React version deployed to `europe-west3`; they are updated in place. New composite indexes
+take a few minutes to build; until then `submit` and `scores` fail with `INTERNAL` (the function
+log names the missing index).
+
+**One-time cleanup of the old data** (optional, run by a project owner after `firebase login`):
+
+```bash
+npx firebase-tools firestore:delete scores --recursive --project pistachio-rocksgit-75387-5c432
+npx firebase-tools firestore:delete sessions --recursive --project pistachio-rocksgit-75387-5c432
+```
+
+### Service account roles
+
+The deploy uses the same `FIREBASE_SERVICE_ACCOUNT` key as the web deploy (written to a temporary
+file for `GOOGLE_APPLICATION_CREDENTIALS` and deleted at the end of the job). In addition to the
+Hosting roles above it needs:
+
+| Role | Why |
+| :-- | :-- |
+| Cloud Functions Admin (`roles/cloudfunctions.admin`) | create, update and delete functions. When it creates a function the CLI makes it public (`allUsers` as Cloud Run invoker), which needs `run.services.setIamPolicy`, a permission of Cloud Functions Admin. Firebase lists Cloud Functions Admin + Service Account User as the roles for deploying functions ([Firebase IAM permissions](https://firebase.google.com/docs/projects/iam/permissions), [Cloud Run roles](https://cloud.google.com/iam/docs/roles-permissions/run)). |
+| Service Account User (`roles/iam.serviceAccountUser`) on the runtime service account | 2nd gen functions run as the default compute service account `<project number>-compute@developer.gserviceaccount.com`; deploying needs `iam.serviceAccounts.actAs` on it, and on the Cloud Build service account if the project uses a custom one ([Cloud Functions IAM roles](https://cloud.google.com/functions/docs/reference/iam/roles)). The CLI also checks `actAs` on the App Engine default service account `<project>@appspot.gserviceaccount.com` if that account exists. |
+| Cloud Datastore Index Admin (`roles/datastore.indexAdmin`) | composite indexes and field overrides; TTL policies need `datastore.indexes.update` and `datastore.indexes.list` ([TTL policies](https://firebase.google.com/docs/firestore/ttl), [Firestore IAM](https://firebase.google.com/docs/firestore/security/iam)) |
+| Firebase Rules Admin (`roles/firebaserules.admin`) | create and release the Firestore rules ([Firebase predefined product roles](https://firebase.google.com/docs/projects/iam/roles-predefined-product)) |
+| Service Usage Consumer (`roles/serviceusage.serviceUsageConsumer`) | the CLI checks that the Cloud Functions, Cloud Build, Artifact Registry, Cloud Run, Eventarc, Pub/Sub, Storage and Firestore APIs are enabled. They already are (the old functions were deployed from this project); enabling a missing API would need Service Usage Admin ([Service Usage access control](https://cloud.google.com/service-usage/docs/access-control)). |
+| Artifact Registry Reader (`roles/artifactregistry.reader`), optional | lets the CLI read the cleanup policy of the `gcf-artifacts` repository. Creating a missing policy needs Artifact Registry Administrator ([update repository settings](https://cloud.google.com/artifact-registry/docs/repositories/update-repo-settings)); set it once by hand instead (below). Without these roles the deploy only prints a warning. |
+
+```bash
+P=pistachio-rocksgit-75387-5c432; SA=github-deploy@$P.iam.gserviceaccount.com
+N=$(gcloud projects describe "$P" --format='value(projectNumber)')
+for r in roles/cloudfunctions.admin roles/datastore.indexAdmin roles/firebaserules.admin \
+    roles/serviceusage.serviceUsageConsumer roles/artifactregistry.reader; do
+  gcloud projects add-iam-policy-binding "$P" --member "serviceAccount:$SA" --role "$r"
+done
+gcloud iam service-accounts add-iam-policy-binding "$N-compute@developer.gserviceaccount.com" \
+  --project "$P" --member "serviceAccount:$SA" --role roles/iam.serviceAccountUser
+# Only if the App Engine default service account exists (see gcloud iam service-accounts list):
+gcloud iam service-accounts add-iam-policy-binding "$P@appspot.gserviceaccount.com" \
+  --project "$P" --member "serviceAccount:$SA" --role roles/iam.serviceAccountUser
+# Once, as a project owner: delete function images older than one day.
+npx firebase-tools functions:artifacts:setpolicy --location europe-west3 --days 1 --project "$P"
+```
+
+`roles/iam.serviceAccountUser` can also be granted on the whole project (simpler, but then the
+key can act as every service account of the project). Either way, whoever holds a key that can
+deploy functions can run code as the runtime service account. Role changes can take a few
+minutes to apply.
