@@ -49,7 +49,9 @@ func present(selected_id: String) -> void:
 	var rows := ceili(Characters.LIST.size() / float(_grid.columns))
 	var grid_height := rows * CARD_SIZE.y + (rows - 1) * 12.0
 	var grid_width := _grid.columns * CARD_SIZE.x + (_grid.columns - 1) * 12.0
-	_scroll.custom_minimum_size = Vector2(grid_width + 8.0, minf(grid_height, viewport.y - 196.0))
+	# The padding around the grid leaves room for the focus outline of the outer cards.
+	var padding := 2.0 * FocusScroll.PADDING
+	_scroll.custom_minimum_size = Vector2(grid_width + padding + 8.0, minf(grid_height + padding, viewport.y - 196.0))
 	_scroll.scroll_vertical = 0
 
 	_show_info(Characters.get_by_id(selected_id))

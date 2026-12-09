@@ -108,7 +108,7 @@ scripts/       Gameplay logic
   save_data.gd           Local settings and high scores (autoload)
   leaderboard.gd         World leaderboard client (autoload, see below)
   ui/                    Menu screens and shared UI helpers
-tests/         Headless smoke test and the online leaderboard test
+tests/         Headless smoke test, focus test and the online leaderboard test
 tools/         make_icons.gd: renders every app icon (not packed into the game)
 ```
 
@@ -117,6 +117,7 @@ tools/         make_icons.gd: renders every app icon (not packed into the game)
 ```bash
 godot --headless --path . --import
 godot --headless --path . --fixed-fps 60 -s res://tests/smoke_test.gd
+godot --headless --path . --fixed-fps 60 -s res://tests/focus_test.gd
 ```
 
 The smoke test loads the real main scene and walks every menu. It checks the
@@ -126,6 +127,13 @@ that every season and weather event runs at least once. Invariants are
 checked on every frame, and the process exits with a non-zero code if one fails.
 Your local save file is restored afterwards. CI runs the test on every change
 (`.github/workflows/test.yml`) and also fails on any `SCRIPT ERROR` in the log.
+
+The focus test opens every screen in a landscape, a wide and an upright phone window,
+focuses each control that keyboard and gamepad players can reach and checks that its
+whole focus outline is visible. The theme draws the outline 3 px outside the control,
+so scroll lists use `FocusScroll` (`scripts/ui/focus_scroll.gd`): it scrolls the focused
+control into view with room for the outline, and the list content sits in a
+`MarginContainer` with `FocusScroll.PADDING` on every side.
 
 ## World leaderboard
 

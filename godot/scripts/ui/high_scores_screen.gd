@@ -227,16 +227,8 @@ func _show_table(entries: Array, highlight_index: int, shared_ranks: bool) -> vo
 		_rows.add_child(row)
 		if focus_target == null or i == highlight_index:
 			focus_target = row
+	# The list (a FocusScroll) brings the focused row into view, outline included.
 	focus_target.grab_focus.call_deferred()
-	if highlight_index >= 0:
-		_scroll_into_view(focus_target)
-
-
-func _scroll_into_view(target: Control) -> void:
-	# Bring a freshly placed run into view once the rows have their size.
-	await get_tree().process_frame
-	if is_instance_valid(target):
-		%Scroll.ensure_control_visible(target)
 
 
 func _header() -> Control:

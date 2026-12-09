@@ -49,10 +49,25 @@ jobs:
             exit 1
           fi
 
-      - name: Upload the log
+      - name: Run the focus test
+        # Every focusable control on every screen, in three window shapes: the
+        # whole focus outline must be visible (not cut off by a scroll list).
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/focus-test.log"
+          godot --headless --path godot --fixed-fps 60 -s res://tests/focus_test.gd 2>&1 | tee "$log"
+          if grep -nE "SCRIPT ERROR|Parse Error" "$log"; then
+            echo "::error::The focus test logged script errors."
+            exit 1
+          fi
+
+      - name: Upload the logs
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: smoke-test-log
-          path: ${{ runner.temp }}/smoke-test.log
+          path: |
+            ${{ runner.temp }}/smoke-test.log
+            ${{ runner.temp }}/focus-test.log
           if-no-files-found: ignore
