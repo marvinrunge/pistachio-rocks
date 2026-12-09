@@ -20,6 +20,9 @@ const FIRE_DAMAGE_PER_SECOND := 1.0
 const LIGHTNING_DAMAGE_RATIO := 0.33
 ## Lightning strikes per second on every 800 px of a thunderstorm.
 const LIGHTNING_RATE := 1.5
+## Strength of the white screen flash of a lightning strike. Kept soft: a wide
+## screen sees a few strikes per second, and the bolt itself is bright enough.
+const LIGHTNING_FLASH := 0.35
 ## Width of the stretch a Seismic Slam clears, centred on the nut.
 const SLAM_REACH := Consts.GAME_WIDTH
 ## Points per rock a Seismic Slam smashes.
@@ -919,7 +922,7 @@ func _update_weather(delta: float) -> void:
 	var strikes: Array = weather.update(delta)
 	var player_rect: Rect2 = player.hitbox()
 	for span in strikes:
-		_flash = 0.8
+		_flash = maxf(_flash, LIGHTNING_FLASH)
 		if player_rect.position.x < span.y and player_rect.position.x + player_rect.size.x > span.x:
 			_strike_player()
 			if not running:

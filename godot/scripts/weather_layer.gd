@@ -2,7 +2,9 @@ extends Node2D
 ## Weather hazards drawn in front of the play field: lightning and meteor fires.
 
 const WARNING_DURATION := 1.2
-const STRIKE_VISIBLE := 0.12
+## How long a bolt stays on screen after it struck. Only looks: the damage
+## is dealt the moment it strikes.
+const STRIKE_VISIBLE := 0.24
 ## How long a burning patch stays on the ground, in seconds.
 const PATCH_LIFESPAN := 1.5
 const EMBER_INTERVAL := 0.06
@@ -97,15 +99,49 @@ func _update_embers(patch: Dictionary, delta: float) -> void:
 	})
 
 
-func _make_bolt(x: float, width: float) -> PackedVector2Array:
-	var points := PackedVector2Array()
+## A jagged bolt from the top of the screen to the middle of the strike zone:
+## short straight segments that keep changing direction, plus a few forks.
+## Only looks, so it uses the global random generator.
+func _make_bolt(x: float, width: float) -> Dictionary:
 	var center := x + width * 0.5
-	var segments := 12
-	for i in segments + 1:
-		var t := float(i) / float(segments)
-		var jitter := 0.0 if i == 0 or i == segments else (randf() - 0.5) * width
-		points.append(Vector2(center + jitter, Consts.GROUND_Y * t))
-	return points
+	var main := PackedVector2Array([Vector2(center + randf_range(-0.4, 0.4) * width, 0.0)])
+	var offset := main[0].x - center
+	var side := 1.0 if randf() < 0.5 else -1.0
+	var y := 0.0
+	var bottom := Consts.GROUND_Y - 22.0
+	while y < bottom:
+		y = minf(y + randf_range(16.0, 42.0), bottom)
+		if randf() < 0.75:
+			side = -side
+		# The bolt may wander less the closer it gets to where it strikes.
+		var limit := width * (1.0 - 0.75 * y / Consts.GROUND_Y)
+		offset = clampf(offset + side * randf_range(8.0, 26.0), -limit, limit)
+		main.append(Vector2(center + offset, y))
+	main.append(Vector2(center, Consts.GROUND_Y))
+
+	var forks: Array[PackedVector2Array] = []
+	for i in randi_range(1, 3):
+		var start := main[randi_range(2, maxi(2, int(main.size() * 0.6)))]
+		var direction := 1.0 if randf() < 0.5 else -1.0
+		var fork := PackedVector2Array([start])
+		var point := start
+		for j in randi_range(3, 5):
+			point += Vector2(direction * randf_range(8.0, 24.0) + randf_range(-6.0, 6.0), randf_range(14.0, 30.0))
+			fork.append(point)
+		forks.append(fork)
+	return {"main": main, "forks": forks}
+
+
+## Brightness of a bolt `time` seconds after it struck: a flash, a short dip
+## and a second flash, then it fades, like a real lightning stroke.
+func _bolt_alpha(time: float) -> float:
+	if time < 0.07:
+		return 1.0
+	if time < 0.11:
+		return 0.35
+	if time < 0.16:
+		return 1.0
+	return clampf(1.0 - (time - 0.16) / (STRIKE_VISIBLE - 0.16), 0.0, 1.0)
 
 
 func _draw() -> void:
@@ -134,11 +170,15 @@ func _draw() -> void:
 
 	for strike in _strikes:
 		if strike["struck"]:
-			var bolt: PackedVector2Array = strike["bolt"]
-			draw_polyline(bolt, Color(0.6, 0.8, 1.0, 0.25), 18.0, true)
-			draw_polyline(bolt, Color(0.8, 0.9, 1.0, 0.6), 7.0, true)
-			draw_polyline(bolt, Color(1, 1, 1, 1), 2.5, true)
-			_draw_ellipse(Vector2(bolt[bolt.size() - 1].x, Consts.GROUND_Y), Vector2(28, 7), Color(1, 1, 0.85, 0.7))
+			var alpha := _bolt_alpha(strike["elapsed"] - WARNING_DURATION)
+			var main: PackedVector2Array = strike["bolt"]["main"]
+			for fork in strike["bolt"]["forks"]:
+				draw_polyline(fork, Color(0.6, 0.8, 1.0, 0.2 * alpha), 7.0, true)
+				draw_polyline(fork, Color(0.9, 0.95, 1.0, 0.85 * alpha), 1.6, true)
+			draw_polyline(main, Color(0.6, 0.8, 1.0, 0.22 * alpha), 16.0, true)
+			draw_polyline(main, Color(0.8, 0.9, 1.0, 0.6 * alpha), 6.0, true)
+			draw_polyline(main, Color(1, 1, 1, alpha), 2.5, true)
+			_draw_ellipse(Vector2(main[main.size() - 1].x, Consts.GROUND_Y), Vector2(28, 7), Color(1, 1, 0.85, 0.7 * alpha))
 		else:
 			var progress: float = strike["elapsed"] / WARNING_DURATION
 			var pulse: float = 0.15 + absf(sin(progress * PI * 6.0)) * 0.25
