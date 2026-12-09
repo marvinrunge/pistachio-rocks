@@ -12,3 +12,6 @@ firebase-debug.log*
 .idea/
 .DS_Store
 *.swp
+
+# Claude Code agent worktrees
+.claude/worktrees/
