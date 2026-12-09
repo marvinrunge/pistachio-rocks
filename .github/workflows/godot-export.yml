@@ -106,7 +106,21 @@ jobs:
           EOF
 
       - name: Import project
+        # The first import of a fresh checkout logs that the project theme's font
+        # is not imported yet; the font is imported in the same pass.
         run: godot --headless --path godot --import
+
+      - name: Smoke test
+        # One bot-played pass through menus, every character, season and event.
+        if: matrix.target == 'web'
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          godot --headless --path godot --fixed-fps 60 -s res://tests/smoke_test.gd 2>&1 | tee smoke.log
+          if grep -E "SCRIPT ERROR|Parse Error|triangulation failed" smoke.log; then
+            echo "::error::The smoke test logged script or rendering errors."
+            exit 1
+          fi
 
       - name: Export ${{ matrix.preset }}
         run: |

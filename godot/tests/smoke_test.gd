@@ -1,0 +1,335 @@
+extends SceneTree
+## Headless smoke test for the Godot build.
+##
+## Drives the real main scene the way a player would: it walks every menu,
+## plays a short bot-controlled run with every character (ending in the name
+## entry and high-score screens), then tours a year and a half of game time so
+## every season and every weather event, the meteor shower included, runs for a
+## while. Simple invariants are checked on every frame and the process exits
+## with a non-zero code when one of them fails.
+##
+##   godot --headless --path godot --fixed-fps 60 -s res://tests/smoke_test.gd
+##
+## GDScript runtime errors do not stop the engine, so CI also scans the log for
+## "SCRIPT ERROR". The local save file is backed up first and restored at the end.
+
+const ElementScript := preload("res://scripts/element.gd")
+
+const SAVE_PATH := "user://savegame.cfg"
+const MAX_ELEMENTS := 400
+const FPS := 60
+## Game time each character plays before the bot gives up through the pause menu.
+const CHARACTER_RUN_SECONDS := 40.0
+## Game time spent in a quiet month during the tour; event months run in full.
+const TOUR_QUIET_SECONDS := 6.0
+const TOUR_MONTHS := 18
+
+var _main: Node
+var _game: Node2D
+var _save_data: Node
+var _failures := PackedStringArray()
+var _had_save := false
+var _save_backup := PackedByteArray()
+var _seasons_seen := {}
+var _events_seen := {}
+var _level_ups := 0
+var _runs_over := 0
+var _choices: Array = []
+var _frames := 0
+
+
+func _initialize() -> void:
+	_backup_save()
+	_save_data = root.get_node("SaveData")
+	_main = load("res://scenes/main.tscn").instantiate()
+	root.add_child(_main)
+	_game = _main.get_node("Game")
+	_game.level_up.connect(func(choices: Array) -> void:
+		_level_ups += 1
+		_choices = choices
+	)
+	_game.run_over.connect(func(_stats: Dictionary) -> void: _runs_over += 1)
+	_run()
+
+
+func _run() -> void:
+	await _frames_pass(2)
+	await _check_menus()
+	for character in Characters.LIST:
+		await _play_character(character["id"])
+	await _tour_events()
+	_report()
+	_restore_save()
+	_release_input()
+	_main.queue_free()
+	# Let the audio thread drop finished sounds so nothing is reported as leaked.
+	# --fixed-fps runs frames faster than real time, so also give the audio
+	# thread a moment of wall-clock time.
+	for voice in root.get_node("Sfx").get_children():
+		voice.stop()
+	await _frames_pass(2)
+	OS.delay_msec(250)
+	await _frames_pass(2)
+	quit(1 if not _failures.is_empty() else 0)
+
+
+# --- Menus -------------------------------------------------------------------
+
+
+func _check_menus() -> void:
+	_expect(_screen() == _main.Screen.START, "starts on the start screen")
+	for button in ["CharacterButton", "ScoresButton", "InstructionsButton", "AboutButton"]:
+		_main._on_start_action(button)
+		await _frames_pass(3)
+		_expect(_screen() != _main.Screen.START, "%s opens a screen" % button)
+		_expect(not _game.running, "%s does not start the game" % button)
+		# Esc returns to the start screen from every sub-menu.
+		await _tap("pause")
+		_expect(_screen() == _main.Screen.START, "pause key leaves the %s screen" % button)
+
+	var muted: bool = _save_data.get_muted()
+	await _tap("toggle_mute")
+	_expect(_save_data.get_muted() != muted, "M toggles the saved mute setting")
+	await _tap("toggle_mute")
+	_expect(_save_data.get_muted() == muted, "M toggles mute back")
+
+
+# --- Character runs ----------------------------------------------------------
+
+
+func _play_character(id: String) -> void:
+	_main._on_start_action("CharacterButton")
+	await _frames_pass(2)
+	_main.get_node("%CharacterSelect").character_chosen.emit(id)
+	await _frames_pass(2)
+	_expect(_save_data.get_selected_character() == id, "%s can be selected" % id)
+	_expect(_screen() == _main.Screen.START, "choosing %s returns to the start screen" % id)
+
+	_main._on_start_action("PlayButton")
+	await _frames_pass(1)
+	_expect(_game.running, "%s run starts" % id)
+	_expect(_game.character_id == id, "run uses %s" % id)
+	var expected_health := Consts.INITIAL_MAX_HEALTH + Characters.stat(Characters.get_by_id(id), "max_health")
+	_expect(is_equal_approx(_game.max_health, expected_health), "%s starts with %d HP" % [id, expected_health])
+
+	var runs_before := _runs_over
+	var paused_once := false
+	var frames := int(CHARACTER_RUN_SECONDS * FPS)
+	for i in frames:
+		if _runs_over > runs_before:
+			break
+		if _screen() == _main.Screen.LEVEL_UP:
+			_pick_skill()
+		if not paused_once and i == FPS * 3 and _game.running:
+			paused_once = true
+			await _check_pause()
+		_bot_step()
+		await process_frame
+		_check_invariants(id)
+
+	if _runs_over == runs_before:
+		# Still alive: end the run from the pause menu, which keeps the score.
+		await _tap("pause")
+		_expect(_screen() == _main.Screen.PAUSED, "%s run can be paused before giving up" % id)
+		_main.get_node("%PauseScreen").give_up_pressed.emit()
+		await _frames_pass(2)
+	_release_input()
+	_expect(_runs_over == runs_before + 1, "%s run ends exactly once" % id)
+	_expect(_screen() == _main.Screen.NAME_ENTRY, "%s run ends on the name entry screen" % id)
+
+	var scores_before: int = _save_data.get_high_scores().size()
+	_main.get_node("%NameEntryScreen").name_submitted.emit("Smoke Bot")
+	await _frames_pass(2)
+	_expect(_screen() == _main.Screen.HIGH_SCORES, "saving the score opens the high scores")
+	var scores: Array = _save_data.get_high_scores()
+	_expect(
+		scores.size() == mini(scores_before + 1, _save_data.MAX_SCORES),
+		"%s score is stored" % id
+	)
+	await _tap("pause")
+	_expect(_screen() == _main.Screen.START, "back to the start screen after %s" % id)
+
+
+func _check_pause() -> void:
+	await _tap("pause")
+	_expect(_screen() == _main.Screen.PAUSED, "pause key opens the pause menu")
+	_expect(not _game.running, "pausing stops the simulation")
+	var score_before: float = _game.score
+	await _frames_pass(10)
+	_expect(is_equal_approx(_game.score, score_before), "score does not grow while paused")
+	await _tap("pause")
+	_expect(_screen() == _main.Screen.PLAYING, "pause key resumes")
+	_expect(_game.running, "resuming restarts the simulation")
+
+
+# --- Season and event tour ---------------------------------------------------
+
+
+func _tour_events() -> void:
+	_main._on_character_chosen(Characters.DEFAULT_ID)
+	await _frames_pass(1)
+	_main._on_start_action("PlayButton")
+	await _frames_pass(1)
+	var runs_before := _runs_over
+	# Plenty of phoenix revivals so the bot sees the whole calendar.
+	_game.extra_lives = 999
+
+	while _game.month_counter <= TOUR_MONTHS and _runs_over == runs_before:
+		var month: int = _game.month_counter
+		var event_month := (month - 1) % 3 == 2
+		if not event_month:
+			_game.time_in_month = maxf(_game.time_in_month, Consts.MONTH_DURATION - TOUR_QUIET_SECONDS)
+		while _game.month_counter == month and _runs_over == runs_before:
+			if _screen() == _main.Screen.LEVEL_UP:
+				_pick_skill()
+				break
+			_bot_step()
+			await process_frame
+			_check_invariants("tour month %d" % month)
+		await process_frame
+
+	_release_input()
+	_expect(_runs_over == runs_before, "tour run survives with extra lives")
+	_expect(_level_ups >= TOUR_MONTHS, "a skill is offered after every month")
+	for season in ["spring", "summer", "autumn", "winter"]:
+		_expect(_seasons_seen.has(season), "season %s was played" % season)
+	for event in ["storm", "thunderstorm", "earthquake", "blizzard", "meteorShower"]:
+		_expect(_events_seen.has(event), "event %s was played" % event)
+
+	_main._pause()
+	await _frames_pass(1)
+	_main.get_node("%PauseScreen").give_up_pressed.emit()
+	await _frames_pass(2)
+	_expect(_screen() == _main.Screen.NAME_ENTRY, "giving up shows the run summary")
+	await _tap("pause")
+	_main._show_start()
+	await _frames_pass(1)
+
+
+# --- Helpers -----------------------------------------------------------------
+
+
+## Moves towards the nearest water drop and steps away from rocks about to land.
+func _bot_step() -> void:
+	if not _game.running:
+		_release_input()
+		return
+	var player: Node2D = _game.player
+	var px: float = player.center().x
+	var target := px
+	var best := INF
+	var dodge := 0
+	for element in _game.elements_root.get_children():
+		var ex: float = element.position.x + element.size * 0.5
+		var ey: float = element.position.y + element.size * 0.5
+		if element.kind == ElementScript.Kind.WATER or element.kind == ElementScript.Kind.SNOW:
+			var distance := absf(ex - px) + (Consts.GROUND_Y - ey) * 0.5
+			if distance < best:
+				best = distance
+				target = ex
+		elif ey > Consts.GROUND_Y - 240.0 and absf(ex - px) < 56.0:
+			dodge = 1 if px >= ex else -1
+	var direction := dodge
+	if direction == 0 and absf(target - px) > 14.0:
+		direction = 1 if target > px else -1
+	_set_action("move_left", direction < 0)
+	_set_action("move_right", direction > 0)
+	_set_action("jump", randf() < 0.03)
+
+
+func _pick_skill() -> void:
+	_expect(not _choices.is_empty(), "level up offers skills")
+	if _choices.is_empty():
+		_main._on_skill_chosen({"id": "none"})
+		return
+	_main.get_node("%LevelUpScreen").skill_chosen.emit(_choices[randi() % _choices.size()])
+	_choices = []
+
+
+func _check_invariants(context: String) -> void:
+	_frames += 1
+	if not _game.running:
+		return
+	_seasons_seen[_game.season] = true
+	if _game.current_event != "":
+		_events_seen[_game.current_event] = true
+	var player: Node2D = _game.player
+	var health: float = player.health
+	_expect(is_finite(health), "%s: health is a number" % context)
+	_expect(health >= 0.0 and health <= player.max_health + 0.001, "%s: health %.2f within 0..%.2f" % [context, health, player.max_health])
+	_expect(is_equal_approx(player.max_health, _game.max_health), "%s: player and game agree on max HP" % context)
+	_expect(player.position.is_finite(), "%s: player position is finite" % context)
+	var centre_x: float = player.center().x
+	_expect(centre_x >= -1.0 and centre_x <= _game._game_width + 1.0, "%s: player stays on screen (x=%.1f)" % [context, centre_x])
+	_expect(_game.elements_root.get_child_count() < MAX_ELEMENTS, "%s: element count stays bounded" % context)
+	_expect(_game.particles.count() <= Consts.MAX_PARTICLES, "%s: particle count stays bounded" % context)
+	_expect(is_finite(_game.score) and _game.score >= 0.0, "%s: score is valid" % context)
+
+
+func _expect(condition: bool, description: String) -> void:
+	if condition:
+		return
+	# Report each distinct failure once instead of once per frame.
+	if description in _failures:
+		return
+	_failures.append(description)
+	printerr("FAIL: ", description)
+
+
+func _screen() -> int:
+	return _main._screen
+
+
+func _tap(action: String) -> void:
+	var press := InputEventAction.new()
+	press.action = action
+	press.pressed = true
+	Input.parse_input_event(press)
+	await _frames_pass(1)
+	var release := InputEventAction.new()
+	release.action = action
+	release.pressed = false
+	Input.parse_input_event(release)
+	await _frames_pass(2)
+
+
+func _set_action(action: String, pressed: bool) -> void:
+	if pressed:
+		Input.action_press(action)
+	else:
+		Input.action_release(action)
+
+
+func _release_input() -> void:
+	for action in ["move_left", "move_right", "jump"]:
+		Input.action_release(action)
+
+
+func _frames_pass(count: int) -> void:
+	for i in count:
+		await process_frame
+
+
+func _report() -> void:
+	print("Smoke test: %d frames, %d level ups, %d finished runs." % [_frames, _level_ups, _runs_over])
+	print("Seasons: %s" % ", ".join(PackedStringArray(_seasons_seen.keys())))
+	print("Events: %s" % ", ".join(PackedStringArray(_events_seen.keys())))
+	if _failures.is_empty():
+		print("Smoke test passed.")
+	else:
+		printerr("Smoke test failed with %d problem(s)." % _failures.size())
+
+
+func _backup_save() -> void:
+	_had_save = FileAccess.file_exists(SAVE_PATH)
+	if _had_save:
+		_save_backup = FileAccess.get_file_as_bytes(SAVE_PATH)
+
+
+func _restore_save() -> void:
+	if _had_save:
+		var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+		if file:
+			file.store_buffer(_save_backup)
+	elif FileAccess.file_exists(SAVE_PATH):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
