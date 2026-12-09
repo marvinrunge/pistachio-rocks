@@ -4,7 +4,10 @@ extends Node2D
 ## Thousands of tiny sprites would be wasteful here, so particles are plain
 ## dictionaries updated and drawn in bulk, exactly like the canvas version.
 
-enum Kind { ROCK, WATER, DUST, LEAF, FIRE, SNOW, STREAK, SPARK }
+enum Kind { ROCK, WATER, DUST, LEAF, FIRE, SNOW, STREAK, SPARK, WAVE }
+
+## How long the Seismic Slam ripple takes to reach the edges of its reach.
+const WAVE_LIFESPAN := 1.4
 
 const LEAF_SHAPE := [
 	Vector2(-0.5, 0.0), Vector2(-0.32, -0.2), Vector2(0.0, -0.26), Vector2(0.3, -0.18),
@@ -123,6 +126,23 @@ func spawn_autumn_leaf(game_width: float) -> void:
 	})
 
 
+## The Seismic Slam ripple: it runs along the ground from `origin` to `left` and
+## `right`, the edges of the slam's reach, and marks them for a moment.
+func spawn_quake_wave(origin: Vector2, left: float, right: float) -> void:
+	spawn({
+		"kind": Kind.WAVE,
+		"position": origin,
+		"velocity": Vector2.ZERO,
+		"size": 0.0,
+		"color": Color8(250, 204, 21),
+		"lifespan": WAVE_LIFESPAN,
+		"rotation": 0.0,
+		"spin": 0.0,
+		"left": left,
+		"right": right,
+	})
+
+
 func update(delta: float) -> void:
 	var alive: Array[Dictionary] = []
 	for particle in _particles:
@@ -179,3 +199,28 @@ func _draw() -> void:
 				draw_line(position_ - tail, position_, color, size)
 			Kind.WATER, Kind.SNOW, Kind.DUST:
 				draw_circle(position_, size * 0.5, color)
+			Kind.WAVE:
+				_draw_wave(particle, color)
+
+
+func _draw_wave(particle: Dictionary, color: Color) -> void:
+	var progress: float = 1.0 - particle["lifespan"] / WAVE_LIFESPAN
+	var reach := 1.0 - pow(1.0 - minf(1.0, progress * 2.0), 3.0)
+	var origin: Vector2 = particle["position"]
+	var edges := Vector2(particle["left"], particle["right"])
+	var left := lerpf(origin.x, edges.x, reach)
+	var right := lerpf(origin.x, edges.y, reach)
+	# A glowing strip of shaken ground, then the two wave fronts.
+	draw_rect(Rect2(left, origin.y - 5.0, right - left, 10.0), Color(color, color.a * 0.35))
+	draw_line(Vector2(left, origin.y), Vector2(right, origin.y), Color(1, 1, 0.8, color.a * 0.8), 2.5)
+	for front in [left, right]:
+		var bump := PackedVector2Array()
+		for i in 11:
+			var angle := PI * i / 10.0
+			bump.append(Vector2(front - cos(angle) * 22.0, origin.y - sin(angle) * 16.0))
+		draw_colored_polygon(bump, Color(color, color.a * 0.75))
+	# Posts at the edges of the reach.
+	for edge in [edges.x, edges.y]:
+		var top := Vector2(edge, origin.y - 70.0)
+		draw_line(Vector2(edge, origin.y), top, Color(color, color.a * 0.9), 4.0)
+		draw_circle(top, 6.0, Color(1, 1, 0.8, color.a))

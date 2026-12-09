@@ -24,6 +24,9 @@ and iOS. An earlier React + Canvas version has been retired.
   score is also kept on your device).
 - **Achievements** with in-run rewards and procedural sound.
 - **Keyboard, gamepad and touch** controls.
+- **Fair on every screen:** the field fills any screen, but every 800 px of it is as busy
+  as the classic window and the game runs the same at any frame rate. The leaderboard
+  shows which controls each run used.
 
 ## 🛠️ Running locally
 
@@ -53,6 +56,6 @@ GitHub Actions builds every platform from the same Godot project:
 | iOS (optional) | [`ios.yml`](.github/workflows/ios.yml) | Xcode project, signed `.ipa` and TestFlight upload with an Apple Developer account |
 | Online leaderboard | [`backend.yml`](.github/workflows/backend.yml) | Cloud Functions and Firestore config in [`functions/`](functions/), tested against the Firebase emulators and deployed from `main` |
 
-A smoke test ([`test.yml`](.github/workflows/test.yml)) runs on every change. Pushing a tag
+The smoke, focus and fairness tests ([`test.yml`](.github/workflows/test.yml)) run on every change. Pushing a tag
 such as `v0.5.0` builds all platforms and attaches them to a GitHub release. The required
 secrets and the one-time store setup are described in [`docs/RELEASING.md`](docs/RELEASING.md).

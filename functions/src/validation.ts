@@ -54,6 +54,16 @@ export function requireArray(data: Fields, field: string): unknown[] {
   return value;
 }
 
+/** A string, or null when the field is missing or null. */
+export function optionalString(data: Fields, field: string): string | null {
+  return data[field] === undefined || data[field] === null ? null : requireString(data, field);
+}
+
+/** A whole number, or null when the field is missing or null. */
+export function optionalInt(data: Fields, field: string): number | null {
+  return data[field] === undefined || data[field] === null ? null : requireInt(data, field);
+}
+
 /** `version` and `character_id` of `start` and `scores`. */
 export function requireId(data: Fields, field: string): string {
   const value = requireString(data, field);

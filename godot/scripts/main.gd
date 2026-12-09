@@ -62,6 +62,10 @@ func _ready() -> void:
 	_name_entry_screen.name_submitted.connect(_on_name_submitted)
 	_high_scores_screen.back_pressed.connect(_show_start)
 
+	var rotate_hint := RotateHint.new()
+	rotate_hint.name = "RotateHint"
+	add_child(rotate_hint)
+
 	_show_start()
 
 

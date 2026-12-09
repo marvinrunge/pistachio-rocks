@@ -46,3 +46,9 @@ export const MAX_ACHIEVEMENT_LEVEL = 1000;
 export const MAX_STAT = 100000;
 export const MAX_REVIVES = 50;
 export const MAX_DROPS = 100000;
+
+/** How the nut was steered most of the run (optional, shown on the leaderboard). */
+export const INPUT_KINDS: readonly string[] = ["keyboard", "gamepad", "touch"];
+/** Bounds of the optional `field_width`: the play field's width in pixels (800 is the classic window). */
+export const MIN_FIELD_WIDTH = 400;
+export const MAX_FIELD_WIDTH = 4000;

@@ -5,16 +5,19 @@ import {
   CALLABLE_OPTIONS,
   CLOCK_SLACK_SECONDS,
   ID_PATTERN,
+  INPUT_KINDS,
   LEADERBOARD,
   MAX_ACHIEVEMENTS,
   MAX_ACHIEVEMENT_LEVEL,
   MAX_DROPS,
+  MAX_FIELD_WIDTH,
   MAX_MONTHS,
   MAX_POINTS_PER_ROCK,
   MAX_REVIVES,
   MAX_ROCKS_PER_SECOND,
   MAX_SKILLS,
   MAX_STAT,
+  MIN_FIELD_WIDTH,
   NAME_MAX_RAW_LENGTH,
   ROCK_SLACK,
   RUNS,
@@ -29,6 +32,8 @@ import {
   type Fields,
   denied,
   invalid,
+  optionalInt,
+  optionalString,
   requireArray,
   requireInt,
   requireNumber,
@@ -52,6 +57,8 @@ interface Submission {
   achievements: Achievement[];
   characterId: string;
   version: string;
+  input: string | null;
+  fieldWidth: number | null;
 }
 
 function notFound(): HttpsError {
@@ -103,6 +110,8 @@ function parseSubmission(data: Fields): Submission {
     achievements,
     characterId: requireString(data, "character_id"),
     version: requireString(data, "version"),
+    input: optionalString(data, "input"),
+    fieldWidth: optionalInt(data, "field_width"),
   };
 }
 
@@ -111,7 +120,7 @@ function parseSubmission(data: Fields): Submission {
  *
  * The game gives 1 point per second survived (a month lasts 30 s) and round(size / 10) points per
  * smashed rock (size ≤ 40, meteors up to ~80; ×10 with Golden Touch; a Seismic Slam adds 10 per
- * rock on screen). The game runs in real time and pauses only add time, so the months played cannot
+ * rock within 800 px of the nut). The game runs in real time and pauses only add time, so the months played cannot
  * exceed the time since `start`.
  */
 function implausibility(s: Submission, elapsedSeconds: number): string | null {
@@ -183,6 +192,12 @@ function implausibility(s: Submission, elapsedSeconds: number): string | null {
     if (achievement.level < 1 || achievement.level > MAX_ACHIEVEMENT_LEVEL) {
       return "an achievement level is out of range";
     }
+  }
+  if (s.input !== null && !INPUT_KINDS.includes(s.input)) {
+    return "input is not keyboard, gamepad or touch";
+  }
+  if (s.fieldWidth !== null && (s.fieldWidth < MIN_FIELD_WIDTH || s.fieldWidth > MAX_FIELD_WIDTH)) {
+    return "field_width is out of range";
   }
   return null;
 }
@@ -258,6 +273,9 @@ export const submit = onCall(CALLABLE_OPTIONS, async (request) => {
       achievements: s.achievements.map(({ id, level }) => ({ id, level })),
       character_id: s.characterId,
       version: s.version,
+      // Optional: stored only when the client sent them.
+      ...(s.input !== null ? { input: s.input } : {}),
+      ...(s.fieldWidth !== null ? { field_width: s.fieldWidth } : {}),
       created_at: FieldValue.serverTimestamp(),
     });
     tx.update(runRef, {

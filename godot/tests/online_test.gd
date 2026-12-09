@@ -50,6 +50,8 @@ func _check_api() -> void:
 		_expect(posted["rank"] >= 1 and posted["total"] >= posted["rank"], "rank %d of %d" % [posted["rank"], posted["total"]])
 		_expect(str(posted["entry"].get("name", "")) == "Online Test", "the server cleans the name")
 		_expect(str(posted["entry"].get("character_id", "")) == "walnut", "the entry keeps the nut")
+		_expect(str(posted["entry"].get("input", "")) == "touch", "the entry keeps the input method")
+		_expect(int(posted["entry"].get("field_width", 0)) == 1250, "the entry keeps the field width")
 		var listed: Dictionary = await _leaderboard.fetch_scores(50)
 		_expect(listed["ok"], "scores can be fetched")
 		var ids: Array = listed.get("entries", []).map(func(entry): return str(entry.get("id", "")))
@@ -114,6 +116,10 @@ func _check_game_flow() -> void:
 		await process_frame
 		post = _leaderboard.last_post
 	_expect(post.get("ok", false), "the run is posted (%s)" % post.get("message", ""))
+	if post.get("ok", false):
+		# The test window is the classic 800 x 700; no real input events were sent.
+		_expect(int(post["entry"].get("field_width", 0)) == 800, "a played run reports its field width")
+		_expect(str(post["entry"].get("input", "x")) == "", "a run without steering reports no input method")
 	# Wait for the list to load and render.
 	while screen._world_loading or screen._world.is_empty():
 		if _timed_out():
@@ -151,6 +157,8 @@ func _stats(score: int, character_id: String) -> Dictionary:
 		"achievements": [],
 		"character_id": character_id,
 		"version": Consts.GAME_VERSION,
+		"input": "touch",
+		"field_width": 1250,
 	}
 
 

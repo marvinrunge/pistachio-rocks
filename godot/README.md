@@ -33,6 +33,36 @@ run early and still record the score.
 Every menu works with the keyboard or a gamepad (arrow keys / D-pad to move the
 focus, `Enter` / bottom face button to confirm).
 
+## Fair on every screen
+
+The play field always fills the screen, so a wide monitor or a phone in landscape
+shows a wider field than the classic 800 x 700 window. A run is still equally hard
+everywhere:
+
+- **Same warning time.** The world is 700 px tall on every screen and anchored at
+  the top. Rocks appear at the top edge and fall the same 520 px. A phone held
+  upright shows more ground below the field, never more sky; in the browser it
+  suggests turning the phone sideways (`scripts/ui/rotate_hint.gd`). The apps are
+  locked to landscape.
+- **Same density.** Spawn rates, caps included, are tuned for 800 px and multiplied by
+  `width / 800` (`game.gd`, `spawn_rates`). Every 800 px of a wide field is exactly as
+  busy as the classic window. Lightning scales the same way.
+- **Same Seismic Slam.** It smashes the rocks within 800 px around the nut (pushed
+  back inside at a wall), shown by a ripple along the ground. On the classic field
+  that is the whole screen.
+- **Same simulation at any frame rate.** The game logic runs in fixed steps of 1/60 s
+  (`_physics_process`) with physics interpolation for smooth motion on 120 and 144 Hz
+  screens. Every random number that changes a run comes from the run's own
+  `RandomNumberGenerator`; particles and other looks use the global one. With the same
+  seed and inputs, a run is identical at 30, 60 or 144 fps, and a jump is always
+  115 px high. A slow device falls behind in real time rather than playing differently.
+
+What cannot be made equal is shown instead. A wider field gives a better view to the
+sides, and touch, keyboard and gamepad play differently. Every run records the
+controls used most (`input`: keyboard, gamepad or touch) and the field width
+(`field_width`, rounded to 50 px). The high score lists show the controls as an icon,
+and a run's details show both.
+
 ## Characters
 
 Only the pistachio is available at first. Each other nut has its own challenge,
@@ -108,7 +138,7 @@ scripts/       Gameplay logic
   save_data.gd           Local settings and high scores (autoload)
   leaderboard.gd         World leaderboard client (autoload, see below)
   ui/                    Menu screens and shared UI helpers
-tests/         Headless smoke test, focus test and the online leaderboard test
+tests/         Headless smoke, focus and fairness tests and the online leaderboard test
 tools/         make_icons.gd: renders every app icon (not packed into the game)
 ```
 
@@ -118,6 +148,7 @@ tools/         make_icons.gd: renders every app icon (not packed into the game)
 godot --headless --path . --import
 godot --headless --path . --fixed-fps 60 -s res://tests/smoke_test.gd
 godot --headless --path . --fixed-fps 60 -s res://tests/focus_test.gd
+godot --headless --path . -s res://tests/fairness_test.gd
 ```
 
 The smoke test loads the real main scene and walks every menu. It checks the
@@ -134,6 +165,18 @@ whole focus outline is visible. The theme draws the outline 3 px outside the con
 so scroll lists use `FocusScroll` (`scripts/ui/focus_scroll.gd`): it scrolls the focused
 control into view with room for the outline, and the list content sits in a
 `MarginContainer` with `FocusScroll.PADDING` on every side.
+
+The fairness test checks the points of *Fair on every screen* in the classic window,
+16:9, 20:9 and an upright phone. It checks that:
+
+- the sky is the same height in each;
+- each 800 px stretch gets as many rocks and drops per second as the classic window
+  (quiet months, the late-game cap and events);
+- a slam in the middle and at either wall smashes the same rocks;
+- the turn-sideways note sits below the field.
+
+It then starts itself again with `--fixed-fps` 30, 60 and 144 and plays the same
+seeded, scripted run of seven months. Every result has to match to the bit.
 
 ## World leaderboard
 

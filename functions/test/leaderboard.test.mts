@@ -84,6 +84,8 @@ describe("submit", () => {
         { id: "rockBreaker", level: 3 },
       ],
       character_id: "chestnut",
+      input: "touch",
+      field_width: 1250,
     });
     const result = await ok<SubmitResult>("submit", data);
 
@@ -111,6 +113,8 @@ describe("submit", () => {
       ],
       character_id: "chestnut",
       version,
+      input: "touch",
+      field_width: 1250,
     });
 
     const stored = await db.collection("leaderboard").doc(id).get();
@@ -121,6 +125,21 @@ describe("submit", () => {
     assert.equal(scores.version, version);
     assert.equal(scores.total, 1);
     assert.deepEqual(scores.entries, [result.entry]);
+  });
+
+  it("stores the input method and field width only when they are sent", async () => {
+    const version = uniqueVersion();
+    for (const missing of [{}, { input: null, field_width: null }]) {
+      const { entry } = await play(version, missing);
+      assert.equal(entry.input, "");
+      assert.equal(entry.field_width, 0);
+      const stored = await db.collection("leaderboard").doc(entry.id).get();
+      assert.equal(stored.get("input"), undefined);
+      assert.equal(stored.get("field_width"), undefined);
+    }
+    const { entry } = await play(version, { input: "gamepad", field_width: 800 });
+    assert.equal(entry.input, "gamepad");
+    assert.equal(entry.field_width, 800);
   });
 
   it("ranks against strictly higher scores of the same version", async () => {
@@ -243,6 +262,10 @@ describe("submit", () => {
       ["achievement id with markup", { achievements: [{ id: "<b>hi</b>", level: 2 }] }],
       ["character_id with spaces", { character_id: "pista chio" }],
       ["character_id too long", { character_id: "p".repeat(33) }],
+      ["unknown input", { input: "mouse" }],
+      ["empty input", { input: "" }],
+      ["field_width too small", { field_width: 399 }],
+      ["field_width too large", { field_width: 4001 }],
     ];
     for (const [label, overrides] of cases) {
       const sessionId = await startRun(version);
@@ -267,6 +290,8 @@ describe("submit", () => {
       { max_health: 100000, final_speed: 0, acquired_skills: Array<string>(1100).fill("a".repeat(40)) },
       { achievements: Array(20).fill({ id: "shellEvader", level: 1000 }) },
       { character_id: "Nut_1.2-3", month_reached: 0 },
+      { input: "keyboard", field_width: 400 },
+      { input: "touch", field_width: 4000 },
     ];
     for (const overrides of edge) {
       await play(version, overrides, longAgo);
@@ -310,6 +335,10 @@ describe("submit", () => {
       ["achievement without level", { ...valid, achievements: [{ id: "rainDancer" }] }],
       ["character_id is a number", { ...valid, character_id: 1 }],
       ["version is a number", { ...valid, version: 1 }],
+      ["input is a number", { ...valid, input: 1 }],
+      ["input is an array", { ...valid, input: ["touch"] }],
+      ["field_width is a fraction", { ...valid, field_width: 1250.5 }],
+      ["field_width is a string", { ...valid, field_width: "1250" }],
     ];
     for (const [label, data] of cases) {
       const res = await call("submit", data);

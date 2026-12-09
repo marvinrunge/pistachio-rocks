@@ -146,7 +146,7 @@ static func run_payload(stats: Dictionary, player_name: String) -> Dictionary:
 	for entry in stats.get("achievements", []):
 		if entry is Dictionary:
 			achievements.append({"id": str(entry.get("id", "")), "level": int(entry.get("level", 1))})
-	return {
+	var payload := {
 		"name": player_name.strip_edges().substr(0, MAX_NAME_LENGTH),
 		"score": int(stats.get("score", 0)),
 		"year": int(stats.get("year", 0)),
@@ -162,6 +162,15 @@ static func run_payload(stats: Dictionary, player_name: String) -> Dictionary:
 		"character_id": str(stats.get("character_id", Characters.DEFAULT_ID)),
 		"version": str(stats.get("version", Consts.GAME_VERSION)),
 	}
+	# Optional: how the nut was steered and how wide the field was, so the
+	# leaderboard can show it. Left out when unknown.
+	var input := str(stats.get("input", ""))
+	if input in ["keyboard", "gamepad", "touch"]:
+		payload["input"] = input
+	var field_width := int(stats.get("field_width", 0))
+	if field_width > 0:
+		payload["field_width"] = field_width
+	return payload
 
 
 ## Calls a callable function: POST `{"data": data}`, answer `{"result": ...}`

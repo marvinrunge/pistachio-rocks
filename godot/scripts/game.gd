@@ -2,6 +2,14 @@ extends Node2D
 ## Gameplay orchestration: pacing, spawning, collisions, events and rewards.
 ##
 ## The scene is inert until [method start_run] is called.
+##
+## Fair on every screen: the simulation runs in fixed steps of 1/60 s in
+## [method _physics_process] and takes every random number that matters from
+## [member rng], so the same seed and the same inputs give the same run at 30,
+## 60 or 144 frames per second. Physics interpolation keeps the motion smooth in
+## between. The field is as wide as the screen, but spawn rates and the Seismic
+## Slam are tuned per [constant Consts.GAME_WIDTH] pixels, so every stretch of
+## that width is as busy as the classic 800 x 700 window.
 
 const ElementScript := preload("res://scripts/element.gd")
 const ParticleScript := preload("res://scripts/particle_field.gd")
@@ -10,6 +18,16 @@ const ParticleScript := preload("res://scripts/particle_field.gd")
 const JUMP_BUFFER_TIME := 0.15
 const FIRE_DAMAGE_PER_SECOND := 1.0
 const LIGHTNING_DAMAGE_RATIO := 0.33
+## Lightning strikes per second on every 800 px of a thunderstorm.
+const LIGHTNING_RATE := 1.5
+## Width of the stretch a Seismic Slam clears, centred on the nut.
+const SLAM_REACH := Consts.GAME_WIDTH
+## Points per rock a Seismic Slam smashes.
+const SLAM_POINTS := 10
+## Input kinds reported with a run, see [method input_kind].
+const INPUT_KINDS := ["keyboard", "gamepad", "touch"]
+## The reported field width is rounded to this many pixels.
+const FIELD_WIDTH_STEP := 50.0
 
 ## Emitted every frame while a run is active so the HUD can refresh.
 signal hud_changed
@@ -61,6 +79,10 @@ var photosynthesis_level := 0
 var golden_touch_chance := 0.0
 
 var achievements := Achievements.new()
+## Every random number that changes how a run plays out comes from here.
+## Purely visual randomness (particles, rock shapes, tints) uses the global
+## generator, so a busy frame can never shift the run.
+var rng := RandomNumberGenerator.new()
 
 var _game_width := Consts.GAME_WIDTH
 var _rock_timer := 0.0
@@ -77,6 +99,12 @@ var _swipe_jump_pending := false
 ## Active touches in press order: index -> side (-1 left, 1 right).
 var _touch_sides: Dictionary = {}
 var _touch_origins: Dictionary = {}
+## The kind of controller that sent the last input, see [method input_kind].
+var _input_device := ""
+## Simulation steps the nut was steered with each kind of controller.
+var _input_steps: Dictionary = {}
+## The widest field of this run, in case the window was resized while playing.
+var _widest_field := Consts.GAME_WIDTH
 
 
 func _ready() -> void:
@@ -99,6 +127,29 @@ func reset_background() -> void:
 	background.clear_storm_clouds()
 	flash_rect.color = Color(1, 1, 1, 0)
 	position = Vector2.ZERO
+	reset_physics_interpolation()
+
+
+## Notes the kind of controller in use (for the run stats) before the UI can
+## consume the event.
+func _input(event: InputEvent) -> void:
+	var kind := input_kind(event)
+	if not kind.is_empty():
+		_input_device = kind
+
+
+## "keyboard", "gamepad" or "touch" for an event a player steers with, or an
+## empty string. Small stick movements (drift) do not count.
+static func input_kind(event: InputEvent) -> String:
+	if event is InputEventKey and event.pressed:
+		return "keyboard"
+	if event is InputEventJoypadButton and event.pressed:
+		return "gamepad"
+	if event is InputEventJoypadMotion and absf(event.axis_value) >= 0.5:
+		return "gamepad"
+	if event is InputEventScreenTouch or event is InputEventScreenDrag:
+		return "touch"
+	return ""
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -153,8 +204,13 @@ func agility_stacks() -> int:
 
 
 ## Resets every system and begins a fresh run with `id` as the chosen character.
-func start_run(id: String) -> void:
+## A `run_seed` of 0 or more replays the same random run (tests use it).
+func start_run(id: String, run_seed := -1) -> void:
 	character_id = id
+	if run_seed >= 0:
+		rng.seed = run_seed
+	else:
+		rng.randomize()
 	var character := Characters.get_by_id(id)
 
 	score = 0.0
@@ -191,9 +247,12 @@ func start_run(id: String) -> void:
 	_shake_strength = 0.0
 	_flash = 0.0
 	_clear_input()
+	_input_device = ""
+	_input_steps = {}
 	position = Vector2.ZERO
 
 	_refresh_width()
+	_widest_field = _game_width
 	_clear_elements()
 	particles.clear()
 	floating_text.clear()
@@ -202,6 +261,9 @@ func start_run(id: String) -> void:
 	_sync_scenery(season, current_event, 0, 0.0)
 	background.regenerate(_game_width)
 	player.reset(id, _game_width * 0.5, max_health, max_health)
+	# Start in place instead of sliding over from wherever the last run ended.
+	reset_physics_interpolation()
+	player.reset_physics_interpolation()
 
 	running = true
 	hud_changed.emit()
@@ -272,12 +334,23 @@ func upcoming_event() -> String:
 	return _event_for_month(month_counter + 1)
 
 
+## Purely visual animation at the display's frame rate. Nothing here changes
+## how a run plays out.
 func _process(delta: float) -> void:
+	var frame := minf(delta, 0.1)
+	# Keep the menu backdrop alive even while no run is in progress.
+	background.update_clouds(frame)
 	if not running:
-		# Keep the menu backdrop alive even while no run is in progress.
-		background.update_clouds(minf(delta, 0.1))
+		_refresh_width()
 		return
-	delta = minf(delta, 0.1)
+	particles.update(frame)
+	floating_text.update(frame)
+
+
+## One simulation step of 1/60 s (`physics/common/physics_ticks_per_second`).
+func _physics_process(delta: float) -> void:
+	if not running:
+		return
 	_refresh_width()
 
 	time_in_month += delta
@@ -299,10 +372,6 @@ func _process(delta: float) -> void:
 	_update_effects(delta)
 
 	_sync_scenery(season, current_event, wind_direction, time_in_month)
-	background.update_clouds(delta)
-	particles.update(delta)
-	floating_text.update(delta)
-
 	hud_changed.emit()
 
 
@@ -317,10 +386,14 @@ func _update_player(delta: float) -> void:
 	var touch_direction := _touch_direction()
 	var grounded_before: bool = player.is_on_ground()
 	var wants_jump := _jump_buffer > 0.0 or _swipe_jump_pending or Input.is_action_pressed("jump")
+	var left := Input.is_action_pressed("move_left") or touch_direction < 0
+	var right := Input.is_action_pressed("move_right") or touch_direction > 0
+	if (left or right or wants_jump) and not _input_device.is_empty():
+		_input_steps[_input_device] = int(_input_steps.get(_input_device, 0)) + 1
 	var effects: Array = player.update_physics(
 		delta,
-		Input.is_action_pressed("move_left") or touch_direction < 0,
-		Input.is_action_pressed("move_right") or touch_direction > 0,
+		left,
+		right,
 		wants_jump,
 		max_speed,
 		_slow_timer > 0.0,
@@ -367,6 +440,8 @@ func _update_photosynthesis(delta: float) -> void:
 		achievements.add_progress("shellEvader")
 
 
+## Smashes every rock above the 800 px around the nut. On the classic 800 px
+## field that is the whole screen; a wider screen does not reach further.
 func _try_seismic_slam() -> void:
 	if not player.seismic_slam_ready:
 		return
@@ -374,51 +449,70 @@ func _try_seismic_slam() -> void:
 	Sfx.play_seismic_slam()
 	_shake_timer = 3.0
 	_shake_strength = 5.0
+	var reach := slam_window(player.center().x, _game_width)
+	particles.spawn_quake_wave(Vector2(player.center().x, Consts.GROUND_Y), reach.x, reach.y)
 	var destroyed := 0
 	for element in elements_root.get_children():
 		if element.is_queued_for_deletion() or element.kind != ElementScript.Kind.ROCK:
 			continue
-		score += 10.0
+		var center: Vector2 = element.hitbox().get_center()
+		if center.x < reach.x or center.x > reach.y:
+			continue
+		score += SLAM_POINTS
 		destroyed += 1
-		particles.spawn_rock_burst(element.hitbox().get_center(), element.tint)
-		floating_text.add_score(10, element.hitbox().get_center(), false)
+		particles.spawn_rock_burst(center, element.tint)
+		floating_text.add_score(SLAM_POINTS, center, false)
 		element.queue_free()
 	if destroyed > 0:
 		rocks_destroyed += destroyed
 
 
+## The stretch (`x` to `y`) a Seismic Slam at `center_x` clears: [constant
+## SLAM_REACH] wide, centred on the nut and pushed back inside the field at a wall.
+static func slam_window(center_x: float, width: float) -> Vector2:
+	var reach := minf(SLAM_REACH, width)
+	var left := clampf(center_x - reach * 0.5, 0.0, width - reach)
+	return Vector2(left, left + reach)
+
+
 # --- Elements ----------------------------------------------------------------
 
 
-func _spawn_elements(delta: float) -> void:
-	var width_ratio := _game_width / Consts.GAME_WIDTH
-
-	var rock_interval: float = Consts.ELEMENT_SPAWN_INTERVAL * pow(0.92, month_counter - 1)
-	rock_interval /= width_ratio
-	rock_interval = maxf(rock_interval, Consts.MIN_ELEMENT_SPAWN_INTERVAL)
-	match current_event:
+## Spawns per second on a field `width` px wide: `rocks` (meteors during a
+## meteor shower) and `drops` (water or snow).
+##
+## The pacing is defined for the classic 800 px field, caps included, and then
+## multiplied by the number of 800 px stretches, so every stretch of a wide
+## screen is exactly as busy as the classic window.
+static func spawn_rates(month: int, event: String, width: float, water_interval: float) -> Dictionary:
+	var rock_interval := maxf(
+		Consts.ELEMENT_SPAWN_INTERVAL * pow(0.92, month - 1), Consts.MIN_ELEMENT_SPAWN_INTERVAL
+	)
+	match event:
 		"earthquake":
 			rock_interval /= 1.5
 		"thunderstorm":
 			rock_interval *= 2.0
 		"meteorShower":
 			rock_interval = maxf(rock_interval * 0.6, 0.1)
-
-	_rock_timer += delta
-	var spawned := 0
-	while _rock_timer >= rock_interval and spawned < 5:
-		_rock_timer -= rock_interval
-		_spawn_hazard()
-		spawned += 1
-	if _rock_timer > rock_interval * 5.0:
-		_rock_timer = 0.0
-
-	var drop_interval := water_spawn_interval / width_ratio
-	if current_event == "thunderstorm":
+	var drop_interval := water_interval
+	if event == "thunderstorm":
 		drop_interval /= 3.0
-	_water_timer += delta
-	if _water_timer >= drop_interval:
-		_water_timer = 0.0
+	var stretches := width / Consts.GAME_WIDTH
+	return {"rocks": stretches / rock_interval, "drops": stretches / drop_interval}
+
+
+## The timers count spawns, not seconds, and keep the remainder, so the rates
+## stay exact whatever the width (and after a resize).
+func _spawn_elements(delta: float) -> void:
+	var rates := spawn_rates(month_counter, current_event, _game_width, water_spawn_interval)
+	_rock_timer += delta * rates["rocks"]
+	while _rock_timer >= 1.0:
+		_rock_timer -= 1.0
+		_spawn_hazard()
+	_water_timer += delta * rates["drops"]
+	while _water_timer >= 1.0:
+		_water_timer -= 1.0
 		_spawn_drop()
 
 	if season == "autumn" and randf() < delta * 10.0:
@@ -428,12 +522,12 @@ func _spawn_elements(delta: float) -> void:
 func _spawn_hazard() -> void:
 	var kind: int = ElementScript.Kind.ROCK
 	var speed_multiplier := 1.0
-	var size := randf_range(Consts.MIN_ELEMENT_SIZE, Consts.MAX_ELEMENT_SIZE)
+	var size := rng.randf_range(Consts.MIN_ELEMENT_SIZE, Consts.MAX_ELEMENT_SIZE)
 	if current_event == "meteorShower":
 		kind = ElementScript.Kind.METEOR
 		speed_multiplier = 1.5
 	elif current_event == "earthquake":
-		size = randf_range(Consts.MIN_ELEMENT_SIZE, 25.0)
+		size = rng.randf_range(Consts.MIN_ELEMENT_SIZE, 25.0)
 
 	var damage_multiplier := 1.0 + (month_counter - 1) * 0.1
 	var base_damage: int = int(round(size / 10.0))
@@ -443,7 +537,7 @@ func _spawn_hazard() -> void:
 
 	var difficulty := 1.0 + sqrt(maxf(0.0, month_counter - 1.0)) * 0.15
 	var speed := (
-		randf_range(Consts.MIN_ELEMENT_SPEED, Consts.MAX_ELEMENT_SPEED)
+		rng.randf_range(Consts.MIN_ELEMENT_SPEED, Consts.MAX_ELEMENT_SPEED)
 		* difficulty
 		* speed_multiplier
 	)
@@ -451,7 +545,8 @@ func _spawn_hazard() -> void:
 	_add_element(kind, size, speed, damage, _hazard_color(damage_multiplier))
 
 
-## Rocks darken and redden as their damage multiplier grows.
+## Rocks darken and redden as their damage multiplier grows. The tint is only
+## looks, so it uses the global random generator.
 func _hazard_color(damage_multiplier: float) -> Color:
 	if damage_multiplier <= 1.5:
 		match season:
@@ -485,8 +580,9 @@ func _spawn_drop() -> void:
 
 func _add_element(kind: int, size: float, speed: float, damage: int, tint: Color) -> void:
 	var element := ElementScript.new()
-	element.position = Vector2(randf() * maxf(1.0, _game_width - size), -size)
+	element.position = Vector2(rng.randf() * maxf(1.0, _game_width - size), -size)
 	elements_root.add_child(element)
+	element.reset_physics_interpolation()
 	element.setup(kind, size, speed, damage, tint)
 
 
@@ -513,7 +609,7 @@ func _resolve_player_collision(element: Node2D) -> void:
 	var center: Vector2 = element.hitbox().get_center()
 	if element.is_hazard():
 		var points: int = maxi(1, int(round(element.size / 10.0)))
-		var golden := golden_touch_chance > 0.0 and randf() < golden_touch_chance
+		var golden := golden_touch_chance > 0.0 and rng.randf() < golden_touch_chance
 		if golden:
 			points *= 10
 			Sfx.play_golden_touch()
@@ -529,7 +625,7 @@ func _resolve_player_collision(element: Node2D) -> void:
 			Sfx.play_impact(element.size)
 
 		var blockable: bool = element.kind != ElementScript.Kind.METEOR
-		if blockable and block_chance > 0.0 and randf() < block_chance:
+		if blockable and block_chance > 0.0 and rng.randf() < block_chance:
 			Sfx.play_block()
 			floating_text.add("BLOCK!", _player_label_anchor(), Color8(96, 165, 250))
 			return
@@ -673,7 +769,24 @@ func _finish_run() -> void:
 		"character_id": character_id,
 		"version": Consts.GAME_VERSION,
 		"achievements": achievements.completed_entries(),
+		"input": dominant_input(),
+		"field_width": field_width(),
 	})
+
+
+## The kind of controller the nut was steered with most this run, or an empty
+## string if it never moved.
+func dominant_input() -> String:
+	var best := ""
+	for kind in INPUT_KINDS:
+		if int(_input_steps.get(kind, 0)) > int(_input_steps.get(best, 0)):
+			best = kind
+	return best
+
+
+## The widest field of this run in pixels, rounded to [constant FIELD_WIDTH_STEP].
+func field_width() -> int:
+	return int(snappedf(_widest_field, FIELD_WIDTH_STEP))
 
 
 # --- Weather events ----------------------------------------------------------
@@ -686,7 +799,7 @@ func _start_event_if_due() -> void:
 	current_event = _event_for_month(month_counter)
 	match current_event:
 		"storm":
-			wind_direction = -1 if randf() < 0.5 else 1
+			wind_direction = -1 if rng.randf() < 0.5 else 1
 			background.add_storm_clouds(10)
 			Sfx.play_storm()
 		"thunderstorm":
@@ -757,8 +870,8 @@ func event_display_name() -> String:
 func _update_weather(delta: float) -> void:
 	match current_event:
 		"thunderstorm":
-			if randf() < delta * 1.5 * (_game_width / Consts.GAME_WIDTH):
-				weather.add_strike(randf() * maxf(1.0, _game_width - 50.0), 40.0 + randf() * 20.0)
+			if rng.randf() < delta * LIGHTNING_RATE * (_game_width / Consts.GAME_WIDTH):
+				weather.add_strike(rng.randf() * maxf(1.0, _game_width - 50.0), 40.0 + rng.randf() * 20.0)
 			if randf() < delta * 0.3:
 				Sfx.play_thunder()
 		"earthquake":
@@ -867,11 +980,22 @@ func _begin_level_up() -> void:
 	running = false
 	incoming_event = ""
 	_clear_event_effects()
-	level_up.emit(Skills.roll_choices(month_counter, block_chance))
+	level_up.emit(Skills.roll_choices(month_counter, block_chance, rng))
 
 
+## Follows the window width. When the window gets narrower, whatever is left
+## beyond the new edge goes, and the nut is pulled back in.
 func _refresh_width() -> void:
-	_game_width = maxf(Consts.GAME_WIDTH, get_viewport_rect().size.x)
+	var width := maxf(Consts.GAME_WIDTH, get_viewport_rect().size.x)
+	if width < _game_width:
+		for element in elements_root.get_children():
+			if element.position.x + element.size > width:
+				element.queue_free()
+		fountains.keep_inside(width)
+		player.position.x = minf(player.position.x, width - player.shelled_size().x)
+	_game_width = width
+	if running:
+		_widest_field = maxf(_widest_field, width)
 	background.game_width = _game_width
 	ground.game_width = _game_width
 	ground_decor.game_width = _game_width

@@ -22,6 +22,10 @@ export interface Entry {
   achievements: Achievement[];
   character_id: string;
   version: string;
+  /** "keyboard", "gamepad" or "touch"; empty when the client did not say. */
+  input: string;
+  /** Width of the play field in pixels; 0 when the client did not say. */
+  field_width: number;
   date: string;
 }
 
@@ -61,6 +65,8 @@ export function toEntry(doc: DocumentSnapshot): Entry {
     }),
     character_id: str(data.character_id),
     version: str(data.version),
+    input: str(data.input),
+    field_width: num(data.field_width),
     date: isoDate(data.created_at, doc.createTime),
   };
 }

@@ -10,6 +10,7 @@
 [ext_resource type="Script" path="res://scripts/ground.gd" id="8_ground"]
 
 [node name="Game" type="Node2D"]
+physics_interpolation_mode = 1
 script = ExtResource("1_game")
 
 [node name="Background" type="Node2D" parent="."]

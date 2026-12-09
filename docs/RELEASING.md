@@ -334,12 +334,14 @@ instances, no Firebase Auth or App Check. They follow the
 | Function | `data` | `result` |
 | :-- | :-- | :-- |
 | `start` | `{version, character_id}` | `{session_id}` |
-| `submit` | `{session_id, name, score, year, month, month_reached, rocks_destroyed, drops_collected, revives, max_health, final_speed, acquired_skills: [id], achievements: [{id, level}], character_id, version}` | `{rank, total, entry}` |
+| `submit` | `{session_id, name, score, year, month, month_reached, rocks_destroyed, drops_collected, revives, max_health, final_speed, acquired_skills: [id], achievements: [{id, level}], character_id, version, input?, field_width?}` | `{rank, total, entry}` |
 | `scores` | `{version, limit?}` (default 20, at most 50) | `{version, total, entries: [entry]}`, best score first, earlier entry first on equal scores |
 
 An `entry` is `{id, name, score, year, month, month_reached, rocks_destroyed, drops_collected,
-revives, max_health, final_speed, acquired_skills, achievements, character_id, version, date}` with
-`date` as an ISO-8601 string. `rank` is 1 + the number of entries of the same version with a
+revives, max_health, final_speed, acquired_skills, achievements, character_id, version, input,
+field_width, date}` with `date` as an ISO-8601 string. `input` (`keyboard`, `gamepad` or `touch`: the
+controls used most) and `field_width` (the play field's width in pixels, 800 for the classic window)
+are optional in `submit` and stored only when sent; an entry without them has `""` and `0`. `rank` is 1 + the number of entries of the same version with a
 strictly higher score, `total` the number of entries of that version.
 
 | Status | When |
@@ -356,7 +358,8 @@ strictly higher score, `total` the number of entries of that version.
 `score ≤ (months + 1) * 30 + rocks_destroyed * 100 + 5000`, all counts ≥ 0, `revives` ≤ 50,
 `drops_collected` ≤ 100000, `max_health` and `final_speed` finite and 0–100000, at most 1100 skill
 ids and 20 achievements (level 1–1000), skill and achievement ids matching
-`^[A-Za-z0-9._-]{1,40}$`, `character_id` matching `^[A-Za-z0-9._-]{1,32}$`. The name is
+`^[A-Za-z0-9._-]{1,40}$`, `character_id` matching `^[A-Za-z0-9._-]{1,32}$`, `input` one of
+`keyboard`, `gamepad` and `touch`, `field_width` an integer from 400 to 4000. The name is
 NFC-normalised, control and format characters (zero-width, bidi overrides) are removed, whitespace
 is collapsed and trimmed, and the result is cut to 20 code points; an empty name becomes
 "Anonymous Nut". The constants are in [`functions/src/config.ts`](../functions/src/config.ts).

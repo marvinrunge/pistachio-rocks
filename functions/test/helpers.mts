@@ -37,6 +37,8 @@ export interface Entry {
   achievements: Achievement[];
   character_id: string;
   version: string;
+  input: string;
+  field_width: number;
   date: string;
 }
 

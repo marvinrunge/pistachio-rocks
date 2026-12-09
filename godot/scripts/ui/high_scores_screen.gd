@@ -234,8 +234,8 @@ func _show_table(entries: Array, highlight_index: int, shared_ranks: bool) -> vo
 func _header() -> Control:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
-	for cell in [["#", 44, HORIZONTAL_ALIGNMENT_RIGHT], ["Name", 250, 0], ["Nut", 130, 0],
-			["Survived", 110, 0], ["Score", 80, HORIZONTAL_ALIGNMENT_RIGHT]]:
+	for cell in [["#", 44, HORIZONTAL_ALIGNMENT_RIGHT], ["Name", 220, 0], ["Input", 44, HORIZONTAL_ALIGNMENT_CENTER],
+			["Nut", 130, 0], ["Survived", 110, 0], ["Score", 80, HORIZONTAL_ALIGNMENT_RIGHT]]:
 		var label := Ui.label(cell[0], 14, Color(1, 1, 1, 0.5))
 		label.custom_minimum_size = Vector2(cell[1], 0)
 		label.horizontal_alignment = cell[2]
@@ -260,7 +260,8 @@ func _build_row(rank: int, entry: Dictionary, highlight: bool) -> Button:
 	var color := HIGHLIGHT if highlight else Color.WHITE
 	var rank_color: Color = MEDALS[rank - 1] if rank <= MEDALS.size() else color
 	row.add_child(_cell("%d." % rank, 44, rank_color, HORIZONTAL_ALIGNMENT_RIGHT))
-	row.add_child(_cell(str(entry.get("name", "Anonymous Nut")), 250, color))
+	row.add_child(_cell(str(entry.get("name", "Anonymous Nut")), 220, color))
+	row.add_child(_input_cell(str(entry.get("input", ""))))
 
 	var character := Characters.get_by_id(str(entry.get("character_id", Characters.DEFAULT_ID)))
 	var nut := HBoxContainer.new()
@@ -279,6 +280,16 @@ func _build_row(rank: int, entry: Dictionary, highlight: bool) -> Button:
 	))
 	row.add_child(_cell(str(int(entry.get("score", 0))), 80, rank_color if rank <= 3 else color, HORIZONTAL_ALIGNMENT_RIGHT))
 	return button
+
+
+## How the run was played (keyboard, gamepad or touch); empty for older runs.
+func _input_cell(kind: String) -> Control:
+	var cell := CenterContainer.new()
+	cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cell.custom_minimum_size = Vector2(44, 0)
+	if not RunSummary.input_name(kind).is_empty():
+		cell.add_child(Ui.icon_rect(kind, 22))
+	return cell
 
 
 func _show_details(rank: int, entry: Dictionary) -> void:

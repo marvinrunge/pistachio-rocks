@@ -125,8 +125,9 @@ static func get_by_id(id: String) -> Dictionary:
 ## Picks up to three skills for the level-up screen.
 ##
 ## Yearly skills are offered after every twelfth month, event skills after the
-## other event months and permanent skills for all remaining months.
-static func roll_choices(month_counter: int, block_chance: float) -> Array:
+## other event months and permanent skills for all remaining months. The game
+## passes its run generator as `rng`, so a seeded run offers the same skills.
+static func roll_choices(month_counter: int, block_chance: float, rng: RandomNumberGenerator = null) -> Array:
 	var pool: Array = []
 	var event_just_ended := (month_counter - 1) % 3 == 2
 	if event_just_ended and month_counter > 0 and month_counter % 12 == 0:
@@ -138,5 +139,13 @@ static func roll_choices(month_counter: int, block_chance: float) -> Array:
 			pool.append(skill)
 	else:
 		pool = PERMANENT_POOL.duplicate()
-	pool.shuffle()
+	if rng == null:
+		pool.shuffle()
+	else:
+		# Fisher-Yates with the given generator.
+		for i in range(pool.size() - 1, 0, -1):
+			var j := rng.randi_range(0, i)
+			var swap = pool[i]
+			pool[i] = pool[j]
+			pool[j] = swap
 	return pool.slice(0, 3)

@@ -91,12 +91,16 @@ func _check_leaderboard_offline() -> void:
 		"acquired_skills": [{"id": "agility"}, "waterAffinity"],
 		"achievements": [{"id": "rockBreaker", "level": 2, "progress": 3, "target": 100}],
 		"max_health": 37.5, "final_speed": 208.0, "character_id": "walnut",
+		"input": "gamepad", "field_width": 1250,
 	}, "  A very long name for a nut player  ")
 	_expect(payload["score"] is int and payload["score"] == 123, "payload score is an int")
 	_expect(payload["name"] == "A very long name for", "payload name is trimmed to 20 characters")
 	_expect(Array(payload["acquired_skills"]) == ["agility", "waterAffinity"], "payload skills are plain ids")
 	_expect(Array(payload["achievements"]) == [{"id": "rockBreaker", "level": 2}], "payload achievements keep id and level")
 	_expect(payload["version"] == Consts.GAME_VERSION, "payload carries the game version")
+	_expect(payload["input"] == "gamepad" and payload["field_width"] == 1250, "payload carries input and field width")
+	var unknown: Dictionary = leaderboard.run_payload({"input": "", "field_width": 0}, "Nut")
+	_expect(not unknown.has("input") and not unknown.has("field_width"), "unknown input and width are left out")
 	# The world tab explains that the leaderboard is off instead of hanging.
 	var screen := _main.get_node("%HighScoresScreen")
 	_main._set_screen(_main.Screen.HIGH_SCORES)

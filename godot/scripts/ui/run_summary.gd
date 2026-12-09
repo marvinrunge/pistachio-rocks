@@ -26,6 +26,13 @@ static func build(stats: Dictionary) -> VBoxContainer:
 		["Max shell HP", Ui.number(float(stats.get("max_health", Consts.INITIAL_MAX_HEALTH)))],
 		["Final speed", "%d%%" % speed_percent],
 	]
+	# Runs before version 0.5.0 do not know these.
+	var controls := input_name(str(stats.get("input", "")))
+	if not controls.is_empty():
+		rows.append(["Controls", controls])
+	var field_width := int(stats.get("field_width", 0))
+	if field_width > 0:
+		rows.append(["Field width", "%d px" % field_width])
 	for row in rows:
 		grid.add_child(Ui.label(row[0], 16, KEY_COLOR))
 		var value := Ui.label(row[1], 18)
@@ -62,6 +69,18 @@ static func build(stats: Dictionary) -> VBoxContainer:
 			flow.add_child(_chip(Achievements.icon_for(id), "%s Lv %d" % [Achievements.title_for(id), level], Color8(250, 204, 21)))
 		root.add_child(flow)
 	return root
+
+
+## "Keyboard", "Gamepad" or "Touch" for a run's `input`, or an empty string.
+static func input_name(kind: String) -> String:
+	match kind:
+		"keyboard":
+			return "Keyboard"
+		"gamepad":
+			return "Gamepad"
+		"touch":
+			return "Touch"
+	return ""
 
 
 ## Counts skills by id. Accepts plain ids or the full dictionaries older

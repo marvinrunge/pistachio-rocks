@@ -29,6 +29,13 @@ func add(x: float, capacity: float) -> void:
 	queue_redraw()
 
 
+## Moves a fountain back inside a field that got narrower.
+func keep_inside(width: float) -> void:
+	for fountain in _fountains:
+		fountain["x"] = clampf(fountain["x"], 0.0, maxf(0.0, width - WIDTH))
+	queue_redraw()
+
+
 ## Returns how much health the player standing at `player_rect` may drain.
 ##
 ## Only horizontal overlap counts, so the nut can also drink mid-jump, and a

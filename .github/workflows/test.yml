@@ -62,6 +62,20 @@ jobs:
             exit 1
           fi
 
+      - name: Run the fairness test
+        # Same warning time, density and Seismic Slam reach on four screen
+        # shapes, and the same seeded run at 30, 60 and 144 fps (the test
+        # starts itself again with each --fixed-fps).
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/fairness-test.log"
+          godot --headless --path godot -s res://tests/fairness_test.gd 2>&1 | tee "$log"
+          if grep -nE "SCRIPT ERROR|Parse Error" "$log"; then
+            echo "::error::The fairness test logged script errors."
+            exit 1
+          fi
+
       - name: Upload the logs
         if: failure()
         uses: actions/upload-artifact@v4
@@ -70,4 +84,5 @@ jobs:
           path: |
             ${{ runner.temp }}/smoke-test.log
             ${{ runner.temp }}/focus-test.log
+            ${{ runner.temp }}/fairness-test.log
           if-no-files-found: ignore
