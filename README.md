@@ -4,9 +4,9 @@ A fast-paced survival arcade game: you are a little nut trying to survive a year
 of falling rocks, changing seasons and wild weather. Smash rocks for points,
 catch water drops to repair your shell and pick a new skill every month.
 
-## 🎮 [Play Pistachio in the browser](https://last-pistach.io/)
+## 🎮 [Play Pistachio in the browser](https://pistachio.rocks/)
 
-[![Pistachio Gameplay Screenshot](https://user-images.githubusercontent.com/1052733/215403014-7e504c3c-8291-4c28-912a-436f937e289f.gif)](https://last-pistach.io/)
+[![Pistachio Gameplay Screenshot](https://user-images.githubusercontent.com/1052733/215403014-7e504c3c-8291-4c28-912a-436f937e289f.gif)](https://pistachio.rocks/)
 
 The game is made with [Godot 4](https://godotengine.org/) and lives in
 [`godot/`](godot/). The same project is exported for the web, Windows, Android
@@ -44,7 +44,7 @@ GitHub Actions builds every platform from the same Godot project:
 
 | Platform | Workflow | Result |
 | :-- | :-- | :-- |
-| Web | [`web.yml`](.github/workflows/web.yml) | deployed to [last-pistach.io](https://last-pistach.io/) (Firebase Hosting) from `main` |
+| Web | [`web.yml`](.github/workflows/web.yml) | deployed to [pistachio.rocks](https://pistachio.rocks/) (Firebase Hosting) from `main` |
 | Windows | [`windows.yml`](.github/workflows/windows.yml) | `Pistachio.exe` |
 | Android | [`android.yml`](.github/workflows/android.yml) | debug APK for testers |
 | Google Play | [`android-release.yml`](.github/workflows/android-release.yml) | signed AAB uploaded to Google Play on `v*` tags |

@@ -7,7 +7,7 @@ the shared composite action [`.github/actions/setup-godot`](../.github/actions/s
 | Workflow | Runs on | Produces | Secrets |
 | :-- | :-- | :-- | :-- |
 | [Test](../.github/workflows/test.yml) | every push and pull request touching the game | smoke test (all menus, nuts, seasons, events) | – |
-| [Web](../.github/workflows/web.yml) | `main`, pull requests, `v*` tags | `pistachio-web`, deploy to [last-pistach.io](https://last-pistach.io/), PR previews | `FIREBASE_SERVICE_ACCOUNT` |
+| [Web](../.github/workflows/web.yml) | `main`, pull requests, `v*` tags | `pistachio-web`, deploy to [pistachio.rocks](https://pistachio.rocks/), PR previews | `FIREBASE_SERVICE_ACCOUNT` |
 | [Windows](../.github/workflows/windows.yml) | `main`, pull requests, `v*` tags | `pistachio-windows` (`Pistachio.exe`) | – |
 | [Android](../.github/workflows/android.yml) | `main`, pull requests | `pistachio-android-debug` (debug APK) | optional `ANDROID_DEBUG_KEYSTORE_BASE64` |
 | [Android release](../.github/workflows/android-release.yml) | `v*` tags, manual | signed AAB + APK, upload to Google Play | `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` |
@@ -43,7 +43,7 @@ certificates or service-account keys.
 ## 🌐 Web and Firebase Hosting
 
 `.github/workflows/web.yml` exports the `Web` preset (single-threaded, PWA) and publishes it
-to [last-pistach.io](https://last-pistach.io/) on Firebase Hosting.
+to [pistachio.rocks](https://pistachio.rocks/) on Firebase Hosting.
 
 | Event | Jobs |
 | :--- | :--- |

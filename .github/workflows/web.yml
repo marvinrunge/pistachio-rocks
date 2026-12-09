@@ -207,7 +207,7 @@ jobs:
 
       - name: Summary
         if: env.HAS_FIREBASE_SERVICE_ACCOUNT == 'true'
-        run: echo "Deployed to https://last-pistach.io/" >> "$GITHUB_STEP_SUMMARY"
+        run: echo "Deployed to https://pistachio.rocks/" >> "$GITHUB_STEP_SUMMARY"
 
   preview:
     name: Deploy a preview channel
