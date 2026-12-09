@@ -1,0 +1,133 @@
+name: Set up Godot
+description: >-
+  Installs the Godot editor and the export templates a job needs, puts `godot`
+  on the PATH and imports the project. Works on Linux and macOS runners.
+
+inputs:
+  version:
+    description: Godot version (a stable release). Every workflow uses this default.
+    required: false
+    default: '4.7.2'
+  templates:
+    description: >-
+      Space-separated export template files to install, as named in the release's
+      export templates archive, for example "web_nothreads_release.zip".
+    required: false
+    default: ''
+  project:
+    description: Path of the Godot project to import. Empty skips the import.
+    required: false
+    default: godot
+
+outputs:
+  version:
+    description: The installed Godot version.
+    value: ${{ inputs.version }}
+  templates-dir:
+    description: Directory that holds the export templates.
+    value: ${{ steps.paths.outputs.templates-dir }}
+  editor-settings:
+    description: Path of the editor settings file Godot reads (it may not exist yet).
+    value: ${{ steps.paths.outputs.editor-settings }}
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve Godot paths
+      id: paths
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        TEMPLATES: ${{ inputs.templates }}
+      run: |
+        set -euo pipefail
+        case "$RUNNER_OS" in
+          Linux)
+            archive="Godot_v${VERSION}-stable_linux.x86_64.zip"
+            data_dir="$HOME/.local/share/godot"
+            config_dir="$HOME/.config/godot"
+            ;;
+          macOS)
+            archive="Godot_v${VERSION}-stable_macos.universal.zip"
+            data_dir="$HOME/Library/Application Support/Godot"
+            config_dir="$data_dir"
+            ;;
+          *)
+            echo "::error::setup-godot supports Linux and macOS runners only."
+            exit 1
+            ;;
+        esac
+        minor="$(echo "$VERSION" | cut -d. -f1-2)"
+        templates_key="$(printf '%s\n' version.txt $TEMPLATES | sort -u | shasum -a 256 | cut -c1-16)"
+        {
+          echo "archive=$archive"
+          echo "install-dir=$RUNNER_TOOL_CACHE/godot/$VERSION"
+          echo "templates-dir=$data_dir/export_templates/$VERSION.stable"
+          echo "editor-settings=$config_dir/editor_settings-$minor.tres"
+          echo "cache-key=godot-$RUNNER_OS-$VERSION-$templates_key"
+        } >> "$GITHUB_OUTPUT"
+
+    - name: Restore Godot from cache
+      uses: actions/cache@v4
+      with:
+        path: |
+          ${{ steps.paths.outputs.install-dir }}
+          ${{ steps.paths.outputs.templates-dir }}
+        key: ${{ steps.paths.outputs.cache-key }}
+
+    - name: Install the Godot editor
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        ARCHIVE: ${{ steps.paths.outputs.archive }}
+        INSTALL_DIR: ${{ steps.paths.outputs.install-dir }}
+      run: |
+        set -euo pipefail
+        if [ ! -x "$INSTALL_DIR/bin/godot" ]; then
+          rm -rf "$INSTALL_DIR"
+          mkdir -p "$INSTALL_DIR/bin"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/godot.zip" \
+            "https://github.com/godotengine/godot/releases/download/${VERSION}-stable/${ARCHIVE}"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$INSTALL_DIR"
+          rm -f "$RUNNER_TEMP/godot.zip"
+          if [ "$RUNNER_OS" = macOS ]; then
+            # The macOS binary has to stay inside its app bundle.
+            printf '#!/bin/sh\nexec "%s/Godot.app/Contents/MacOS/Godot" "$@"\n' "$INSTALL_DIR" > "$INSTALL_DIR/bin/godot"
+            chmod +x "$INSTALL_DIR/bin/godot"
+          else
+            mv "$INSTALL_DIR/Godot_v${VERSION}-stable_linux.x86_64" "$INSTALL_DIR/bin/godot"
+          fi
+        fi
+        echo "$INSTALL_DIR/bin" >> "$GITHUB_PATH"
+        "$INSTALL_DIR/bin/godot" --headless --version
+
+    - name: Install export templates
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        TEMPLATES: ${{ inputs.templates }}
+        TEMPLATES_DIR: ${{ steps.paths.outputs.templates-dir }}
+      run: |
+        set -euo pipefail
+        missing=()
+        for template in version.txt $TEMPLATES; do
+          if [ ! -s "$TEMPLATES_DIR/$template" ]; then
+            missing+=("$template")
+          fi
+        done
+        if [ "${#missing[@]}" -gt 0 ]; then
+          python3 "$GITHUB_ACTION_PATH/fetch_templates.py" "$VERSION" "$TEMPLATES_DIR" "${missing[@]}"
+        fi
+        ls -l "$TEMPLATES_DIR"
+
+    - name: Import the project
+      if: inputs.project != ''
+      shell: bash
+      env:
+        INSTALL_DIR: ${{ steps.paths.outputs.install-dir }}
+        PROJECT: ${{ inputs.project }}
+      # The first import of a fresh checkout logs that the theme's font is not
+      # imported yet; the font is imported in the same pass.
+      run: |
+        set -euo pipefail
+        "$INSTALL_DIR/bin/godot" --headless --path "$PROJECT" --import

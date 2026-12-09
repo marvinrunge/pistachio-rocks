@@ -1,0 +1,58 @@
+name: Test
+
+on:
+  push:
+    branches: ['**']
+    paths:
+      - 'godot/**'
+      - '.github/actions/setup-godot/**'
+      - '.github/workflows/test.yml'
+  pull_request:
+    paths:
+      - 'godot/**'
+      - '.github/actions/setup-godot/**'
+      - '.github/workflows/test.yml'
+  workflow_dispatch:
+  # Release workflows run the smoke test first.
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  # github.workflow names the calling workflow when this one is reused, so a
+  # release never cancels (or is cancelled by) a plain test run.
+  group: ${{ github.workflow }}-smoke-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  smoke-test:
+    name: Smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Set up Godot
+        uses: ./.github/actions/setup-godot
+
+      - name: Run the smoke test
+        # One bot-played pass through every menu, nut, season and weather event.
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/smoke-test.log"
+          godot --headless --path godot --fixed-fps 60 -s res://tests/smoke_test.gd 2>&1 | tee "$log"
+          if grep -nE "SCRIPT ERROR|Parse Error|triangulation failed" "$log"; then
+            echo "::error::The smoke test logged script or rendering errors."
+            exit 1
+          fi
+
+      - name: Upload the log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-test-log
+          path: ${{ runner.temp }}/smoke-test.log
+          if-no-files-found: ignore
