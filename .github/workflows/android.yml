@@ -1,0 +1,117 @@
+name: Android
+
+# A debug APK for testers on every change: export preset "Android" (Godot's
+# prebuilt template APK, no Gradle), signed with a debug key.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'godot/**'
+      - '.github/actions/**'
+      - '.github/workflows/android.yml'
+  pull_request:
+    paths:
+      - 'godot/**'
+      - '.github/actions/**'
+      - '.github/workflows/android.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  debug-apk:
+    name: Debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Set up Godot
+        id: godot
+        uses: ./.github/actions/setup-godot
+        with:
+          templates: android_debug.apk
+
+      - name: Set up Android export
+        id: android
+        uses: ./.github/actions/setup-android
+        with:
+          editor-settings: ${{ steps.godot.outputs.editor-settings }}
+
+      - name: Prepare the debug keystore
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.ANDROID_DEBUG_KEYSTORE_BASE64 }}
+        # The optional secret keeps the debug key stable, so testers can install a
+        # new build over an old one. Without it (and on forks) every run gets a new key.
+        run: |
+          set -euo pipefail
+          keystore="$RUNNER_TEMP/debug.keystore"
+          if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
+            printf '%s' "$DEBUG_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          else
+            echo "::notice title=Throwaway debug key::ANDROID_DEBUG_KEYSTORE_BASE64 is not set, so this APK is signed with a new debug key. Uninstall earlier debug builds before installing it."
+            keytool -genkeypair -keystore "$keystore" -storetype PKCS12 \
+              -alias androiddebugkey -storepass android -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          fi
+          {
+            echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$keystore"
+            echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey"
+            echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android"
+          } >> "$GITHUB_ENV"
+
+      - name: Set the version
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+          COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        # version/code grows with every run so a newer build installs over an older one.
+        run: |
+          set -euo pipefail
+          game_version="$(sed -nE 's/^const GAME_VERSION := "([^"]+)".*/\1/p' godot/scripts/consts.gd)"
+          if [ -z "$game_version" ]; then
+            echo "::error::GAME_VERSION not found in godot/scripts/consts.gd."
+            exit 1
+          fi
+          python3 .github/actions/setup-android/set_version.py godot/export_presets.cfg "Android" \
+            "$RUN_NUMBER" "$game_version-dev.$RUN_NUMBER+${COMMIT:0:7}"
+
+      - name: Export the debug APK
+        run: |
+          set -euo pipefail
+          mkdir -p builds/android
+          godot --headless --path godot --export-debug "Android" "$GITHUB_WORKSPACE/builds/android/Pistachio.apk"
+
+      - name: Check the APK
+        env:
+          BUILD_TOOLS: ${{ steps.android.outputs.build-tools }}
+        run: |
+          set -euo pipefail
+          apk=builds/android/Pistachio.apk
+          "$BUILD_TOOLS/apksigner" verify --print-certs "$apk" | grep -E '^Signer #1 certificate (DN|SHA-256)'
+          badging="$("$BUILD_TOOLS/aapt2" dump badging "$apk")"
+          grep -E "^(package|minSdkVersion|targetSdkVersion|application-label|native-code):" <<< "$badging"
+          {
+            echo "### Android debug APK"
+            echo '```'
+            grep -E "^(package|minSdkVersion|targetSdkVersion|native-code):" <<< "$badging"
+            echo '```'
+            echo "Download the \`pistachio-android-debug\` artifact below and install \`Pistachio.apk\`."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: pistachio-android-debug
+          path: builds/android/Pistachio.apk
+          if-no-files-found: error
+
+      - name: Delete the debug keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/debug.keystore"

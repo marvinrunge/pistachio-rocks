@@ -1,0 +1,254 @@
+name: Android release
+
+# Google Play release: smoke test, then a signed AAB (export preset "Android
+# Play Store", Gradle build) plus a signed universal APK for sideloading
+# (preset "Android"), attached to the GitHub release on tags and uploaded
+# to Google Play. One-time setup: see "Android releases" in README.md.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      track:
+        description: Google Play track
+        type: choice
+        options: [internal, alpha, beta, production]
+        default: internal
+      status:
+        description: Release status (draft is the only one Play accepts while the app has never been published)
+        type: choice
+        options: [draft, completed]
+        default: draft
+
+permissions:
+  contents: read
+
+concurrency:
+  # Never cancel a release that may be halfway through an upload.
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Smoke test
+    uses: ./.github/workflows/test.yml
+
+  build:
+    name: Signed AAB and APK
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      HAS_SIGNING_KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' && secrets.ANDROID_KEYSTORE_PASSWORD != '' && secrets.ANDROID_KEY_ALIAS != '' }}
+      # version/code = run number + offset. Run numbers only grow, so every upload
+      # gets a higher code than the last; raise the offset if this workflow is
+      # ever recreated (its run numbers start again at 1).
+      VERSION_CODE_OFFSET: 100
+    outputs:
+      version-name: ${{ steps.version.outputs.name }}
+      version-code: ${{ steps.version.outputs.code }}
+    steps:
+      - name: Check the signing secrets
+        if: env.HAS_SIGNING_KEY != 'true'
+        run: |
+          echo "::error title=No upload key::Set the repository secrets ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD and ANDROID_KEY_ALIAS (see README.md). Google Play only accepts bundles signed with the app's upload key."
+          exit 1
+
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Work out the version
+        id: version
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          RUN_NUMBER: ${{ github.run_number }}
+        # Tags vX.Y.Z give version name X.Y.Z; manual runs use GAME_VERSION.
+        run: |
+          set -euo pipefail
+          game_version="$(sed -nE 's/^const GAME_VERSION := "([^"]+)".*/\1/p' godot/scripts/consts.gd)"
+          if [ -z "$game_version" ]; then
+            echo "::error::GAME_VERSION not found in godot/scripts/consts.gd."
+            exit 1
+          fi
+          name="$game_version"
+          if [ "$REF_TYPE" = tag ]; then
+            name="${REF_NAME#v}"
+          fi
+          if ! [[ "$name" =~ ^[0-9A-Za-z][0-9A-Za-z.+_-]*$ ]]; then
+            echo "::error::Version name must use letters, digits and . + _ - only."
+            exit 1
+          fi
+          if [ "$name" != "$game_version" ]; then
+            echo "::warning::Releasing $name, but godot/scripts/consts.gd says GAME_VERSION $game_version (shown in the game)."
+          fi
+          code=$((RUN_NUMBER + VERSION_CODE_OFFSET))
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "Version name $name, version code $code"
+
+      - name: Set up Godot
+        id: godot
+        uses: ./.github/actions/setup-godot
+        with:
+          templates: android_source.zip android_release.apk
+
+      - name: Set up Android export
+        id: android
+        uses: ./.github/actions/setup-android
+        with:
+          editor-settings: ${{ steps.godot.outputs.editor-settings }}
+
+      - name: Decode the upload keystore
+        id: keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        # Outside the checkout, readable only by the runner user, deleted at the end.
+        run: |
+          set -euo pipefail
+          umask 077
+          keystore="$RUNNER_TEMP/upload.keystore"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          if ! info="$(keytool -list -v -keystore "$keystore" -alias "$KEY_ALIAS" -storepass:env KEYSTORE_PASSWORD 2>&1)"; then
+            echo "::error title=Bad upload key::The keystore could not be opened with ANDROID_KEYSTORE_PASSWORD, or has no key named ANDROID_KEY_ALIAS."
+            exit 1
+          fi
+          fingerprint="$(awk '/^[[:space:]]*SHA256: / { gsub(":", "", $2); print tolower($2); exit }' <<< "$info")"
+          echo "Upload key certificate SHA-256: $fingerprint"
+          echo "fingerprint=$fingerprint" >> "$GITHUB_OUTPUT"
+          echo "GODOT_ANDROID_KEYSTORE_RELEASE_PATH=$keystore" >> "$GITHUB_ENV"
+
+      - name: Export the AAB and the APK
+        env:
+          GODOT_ANDROID_KEYSTORE_RELEASE_USER: ${{ secrets.ANDROID_KEY_ALIAS }}
+          GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+        run: |
+          set -euo pipefail
+          for preset in "Android Play Store" "Android"; do
+            python3 .github/actions/setup-android/set_version.py godot/export_presets.cfg "$preset" "$VERSION_CODE" "$VERSION_NAME"
+          done
+          out="$GITHUB_WORKSPACE/builds/android-release"
+          mkdir -p "$out"
+          # The Gradle build template (git-ignored godot/android/) comes from android_source.zip.
+          godot --headless --path godot --install-android-build-template \
+            --export-release "Android Play Store" "$out/Pistachio-$VERSION_NAME.aab"
+          godot --headless --path godot --export-release "Android" "$out/Pistachio-$VERSION_NAME.apk"
+          rm -f "$out"/*.idsig
+          ls -l "$out"
+
+      - name: Check the signatures
+        env:
+          BUILD_TOOLS: ${{ steps.android.outputs.build-tools }}
+          EXPECTED: ${{ steps.keystore.outputs.fingerprint }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+        run: |
+          set -euo pipefail
+          aab="builds/android-release/Pistachio-$VERSION_NAME.aab"
+          apk="builds/android-release/Pistachio-$VERSION_NAME.apk"
+          verify="$(jarsigner -verify "$aab")"
+          grep '^jar verified' <<< "$verify"
+          info="$(keytool -printcert -jarfile "$aab")"
+          aab_cert="$(awk '/^[[:space:]]*SHA256: / { gsub(":", "", $2); print tolower($2); exit }' <<< "$info")"
+          info="$("$BUILD_TOOLS/apksigner" verify --print-certs "$apk")"
+          apk_cert="$(sed -nE 's/^Signer #1 certificate SHA-256 digest: //p' <<< "$info")"
+          if [ -z "$EXPECTED" ] || [ "$aab_cert" != "$EXPECTED" ] || [ "$apk_cert" != "$EXPECTED" ]; then
+            echo "::error::The AAB or APK is not signed with the upload key."
+            exit 1
+          fi
+          badging="$("$BUILD_TOOLS/aapt2" dump badging "$apk")"
+          grep -E "^(package|minSdkVersion|targetSdkVersion|native-code):" <<< "$badging"
+          {
+            echo "### Android release $VERSION_NAME (version code $VERSION_CODE)"
+            echo '```'
+            grep -E "^(package|minSdkVersion|targetSdkVersion|native-code):" <<< "$badging"
+            echo "upload key SHA-256: $EXPECTED"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: pistachio-android-aab
+          path: builds/android-release/*.aab
+          if-no-files-found: error
+
+      - name: Upload the APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: pistachio-android-apk
+          path: builds/android-release/*.apk
+          if-no-files-found: error
+
+      - name: Delete the keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload.keystore"
+
+  github-release:
+    name: Attach to the GitHub release
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download the AAB and the APK
+        uses: actions/download-artifact@v4
+        with:
+          pattern: pistachio-android-*
+          merge-multiple: true
+          path: dist
+
+      - name: Upload them to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        # Other release workflows may attach to the same tag's release at the same time.
+        run: |
+          set -euo pipefail
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            gh release create "$TAG" --verify-tag --title "Pistachio $TAG" --generate-notes \
+              || gh release view "$TAG" > /dev/null
+          fi
+          gh release upload "$TAG" dist/* --clobber
+
+  google-play:
+    name: Upload to Google Play
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      HAS_PLAY_KEY: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON != '' }}
+      # Tag pushes have no inputs: internal track, draft release.
+      TRACK: ${{ inputs.track || 'internal' }}
+      STATUS: ${{ inputs.status || 'draft' }}
+    steps:
+      - name: Skip without a service account
+        if: env.HAS_PLAY_KEY != 'true'
+        run: |
+          echo "::notice title=Google Play upload skipped::GOOGLE_PLAY_SERVICE_ACCOUNT_JSON is not set. The signed AAB is in the pistachio-android-aab artifact; upload it in Play Console by hand."
+
+      - name: Download the AAB
+        if: env.HAS_PLAY_KEY == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: pistachio-android-aab
+          path: dist
+
+      - name: Upload to Google Play
+        if: env.HAS_PLAY_KEY == 'true'
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: rocks.pistachio.game
+          releaseFiles: dist/*.aab
+          releaseName: ${{ needs.build.outputs.version-name }} (${{ needs.build.outputs.version-code }})
+          tracks: ${{ env.TRACK }}
+          status: ${{ env.STATUS }}

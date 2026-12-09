@@ -1,0 +1,106 @@
+name: Set up Android export
+description: >-
+  Prepares a Linux runner for Godot's Android export after setup-godot: installs
+  the JDK, makes sure the Android SDK packages Godot's export and Gradle build
+  template need are present, and points Godot's editor settings at both.
+  The helper set_version.py in this directory writes version/code and
+  version/name into an export preset.
+
+inputs:
+  editor-settings:
+    description: Path of Godot's editor settings file (the `editor-settings` output of setup-godot).
+    required: true
+  java-version:
+    description: >-
+      JDK version. Godot 4.7's Gradle build template (AGP 8.6, Gradle 8.11) compiles
+      for Java 17; the template APK export only needs Java for apksigner.
+    required: false
+    default: '17'
+  sdk-packages:
+    description: >-
+      Space-separated sdkmanager packages, installed when missing. The defaults match
+      Godot 4.7's build template (config.gradle: compileSdk 36, buildTools 36.1.0).
+    required: false
+    default: 'platform-tools build-tools;36.1.0 platforms;android-36'
+
+outputs:
+  sdk-root:
+    description: The Android SDK directory.
+    value: ${{ steps.sdk.outputs.sdk-root }}
+  build-tools:
+    description: Directory of the first build-tools version in sdk-packages (apksigner, aapt2, zipalign).
+    value: ${{ steps.sdk.outputs.build-tools }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install the JDK
+      uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: ${{ inputs.java-version }}
+
+    - name: Install Android SDK packages
+      id: sdk
+      shell: bash
+      env:
+        PACKAGES: ${{ inputs.sdk-packages }}
+      run: |
+        set -euo pipefail
+        sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+        if [ -z "$sdk" ] || [ ! -d "$sdk" ]; then
+          echo "::error::No Android SDK found: set ANDROID_HOME (GitHub's Ubuntu runners have one preinstalled)."
+          exit 1
+        fi
+        missing=()
+        build_tools=""
+        for package in $PACKAGES; do
+          dir="$sdk/${package//;//}"
+          if [ -z "$build_tools" ] && [[ "$package" == build-tools\;* ]]; then
+            build_tools="$dir"
+          fi
+          if [ ! -d "$dir" ]; then
+            missing+=("$package")
+          fi
+        done
+        if [ "${#missing[@]}" -gt 0 ]; then
+          sdkmanager="$sdk/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$sdkmanager" ]; then
+            echo "::error::Missing SDK packages (${missing[*]}) and no sdkmanager at $sdkmanager."
+            exit 1
+          fi
+          echo "Installing ${missing[*]}"
+          (yes || true) | "$sdkmanager" --licenses > /dev/null
+          "$sdkmanager" --install "${missing[@]}" > /dev/null
+        fi
+        for package in $PACKAGES; do
+          test -d "$sdk/${package//;//}" || { echo "::error::$package is still missing."; exit 1; }
+        done
+        echo "Android SDK: $sdk ($PACKAGES)"
+        {
+          echo "sdk-root=$sdk"
+          echo "build-tools=$build_tools"
+        } >> "$GITHUB_OUTPUT"
+
+    - name: Point Godot at the JDK and the SDK
+      shell: bash
+      env:
+        SETTINGS: ${{ inputs.editor-settings }}
+        SDK: ${{ steps.sdk.outputs.sdk-root }}
+      # Godot only takes JAVA_HOME / ANDROID_HOME as defaults when it first writes
+      # the editor settings (setup-godot's import already did), so set both here.
+      run: |
+        set -euo pipefail
+        if [ -z "${JAVA_HOME:-}" ] || [ ! -x "$JAVA_HOME/bin/java" ]; then
+          echo "::error::JAVA_HOME does not point at a JDK."
+          exit 1
+        fi
+        mkdir -p "$(dirname "$SETTINGS")"
+        if [ ! -s "$SETTINGS" ]; then
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\n' > "$SETTINGS"
+        fi
+        # [resource] is the file's only section, so the new values can go at the end.
+        sed -i -e '/^export\/android\/android_sdk_path = /d' -e '/^export\/android\/java_sdk_path = /d' "$SETTINGS"
+        printf 'export/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\n' "$SDK" "$JAVA_HOME" >> "$SETTINGS"
+        grep -E '^export/android/(android|java)_sdk_path = ' "$SETTINGS"
+        "$JAVA_HOME/bin/java" -version
