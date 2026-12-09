@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <path d="M 18 10 C 8 10 6 16 8 22 C 10 28 16 30 20 30" fill="none" stroke="#2a1a0c" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 46 10 C 56 10 58 16 56 22 C 54 28 48 30 44 30" fill="none" stroke="#2a1a0c" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 18 10 C 8 10 6 16 8 22 C 10 28 16 30 20 30" fill="none" stroke="#fbbf24" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 46 10 C 56 10 58 16 56 22 C 54 28 48 30 44 30" fill="none" stroke="#fbbf24" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 16 6 L 48 6 L 48 22 C 48 32 40 40 32 40 C 24 40 16 32 16 22 Z" fill="#fbbf24" stroke="#2a1a0c" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 21 9 L 21 22 C 21 28 24 33 28 35" fill="none" stroke="#fef3c7" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 28 40 L 36 40 L 38 50 L 26 50 Z" fill="#d97706" stroke="#2a1a0c" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 18 50 L 46 50 L 48 58 L 16 58 Z" fill="#92400e" stroke="#2a1a0c" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

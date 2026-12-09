@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="240" viewBox="0 0 100 120">
+  <title>Hazelnut shell (right half)</title>
+  <defs>
+    <clipPath id="hazelnut-clip-left"><path d="M 50 8 C 51 40 48 80 50 116 C 26 116 8 92 8 60 C 8 28 32 8 50 8 Z"/></clipPath>
+    <clipPath id="hazelnut-clip-right"><path d="M 50 8 C 68 8 92 28 92 60 C 92 92 74 116 50 116 C 48 80 51 40 50 8 Z"/></clipPath>
+  </defs>
+    <path d="M 50 8 C 68 8 92 28 92 60 C 92 92 74 116 50 116 C 48 80 51 40 50 8 Z" fill="#93512a"/>
+  <g clip-path="url(#hazelnut-clip-right)">
+    <path d="M 51.5 10 Q 50.97 51.18 56.42 92 Q 52.76 51.07 51.5 10 Z" fill="#6e3416" opacity="0.55"/>
+    <path d="M 53.5 10 Q 53.5 51.8 64.98 92 Q 55.28 51.55 53.5 10 Z" fill="#6e3416" opacity="0.55"/>
+    <path d="M 55.5 10 Q 56.12 52.85 73.54 92 Q 57.88 52.46 55.5 10 Z" fill="#6e3416" opacity="0.55"/>
+    <path d="M 57.5 10 Q 58.88 54.28 82.1 92 Q 60.6 53.76 57.5 10 Z" fill="#6e3416" opacity="0.55"/>
+    <path d="M 89 58 C 90 82 76 100 58 106 C 74 96 82 80 82 62 C 84 60 87 58 89 58 Z" fill="#5a2a10"/>
+    <path d="M 12 84 C 24 96 36 100 50 100 C 64 100 76 96 88 84 C 86 102 70 116 50 116 C 30 116 14 102 12 84 Z" fill="#d9c29a"/>
+    <path d="M 16 92 C 28 100 40 103 50 103 C 60 103 72 100 84 92 C 82 98 80 100 78 102 C 68 106 58 107 50 107 C 40 107 30 105 20 100 Z" fill="#c4a978"/>
+    <ellipse cx="53.41" cy="112.82" rx="0.77" ry="0.63" fill="#9c7c4c" opacity="0.8"/>
+    <ellipse cx="76.27" cy="101.59" rx="0.84" ry="0.54" fill="#9c7c4c" opacity="0.8"/>
+    <ellipse cx="53.06" cy="105.91" rx="0.79" ry="0.8" fill="#9c7c4c" opacity="0.8"/>
+    <ellipse cx="62.64" cy="103.7" rx="1.37" ry="0.74" fill="#9c7c4c" opacity="0.8"/>
+    <ellipse cx="69.54" cy="110.73" rx="0.75" ry="0.58" fill="#9c7c4c" opacity="0.8"/>
+    <ellipse cx="80.89" cy="109.9" rx="0.8" ry="0.59" fill="#9c7c4c" opacity="0.8"/>
+    <ellipse cx="75.14" cy="111.99" rx="0.76" ry="0.98" fill="#9c7c4c" opacity="0.8"/>
+    <ellipse cx="79.99" cy="106.26" rx="0.94" ry="0.55" fill="#9c7c4c" opacity="0.8"/>
+    <ellipse cx="51.32" cy="112.37" rx="0.79" ry="0.85" fill="#9c7c4c" opacity="0.8"/>
+    <ellipse cx="58.74" cy="110" rx="1.08" ry="0.65" fill="#9c7c4c" opacity="0.8"/>
+    <ellipse cx="55.96" cy="108.25" rx="0.66" ry="0.61" fill="#9c7c4c" opacity="0.8"/>
+    <ellipse cx="69.02" cy="110.49" rx="1.09" ry="0.64" fill="#9c7c4c" opacity="0.8"/>
+    <ellipse cx="81.19" cy="99.47" rx="0.61" ry="0.63" fill="#9c7c4c" opacity="0.8"/>
+    <ellipse cx="65.15" cy="97.03" rx="0.74" ry="0.68" fill="#9c7c4c" opacity="0.8"/>
+    <ellipse cx="69.45" cy="98.24" rx="0.89" ry="0.95" fill="#9c7c4c" opacity="0.8"/>
+    <ellipse cx="83.34" cy="107.17" rx="1.15" ry="0.79" fill="#9c7c4c" opacity="0.8"/>
+    <ellipse cx="54.77" cy="96.6" rx="0.61" ry="0.96" fill="#9c7c4c" opacity="0.8"/>
+    <ellipse cx="73.83" cy="112.37" rx="0.62" ry="0.82" fill="#9c7c4c" opacity="0.8"/>
+    <ellipse cx="66.4" cy="108.42" rx="0.86" ry="1" fill="#9c7c4c" opacity="0.8"/>
+    <ellipse cx="52.56" cy="105.28" rx="1.19" ry="0.95" fill="#9c7c4c" opacity="0.8"/>
+    <ellipse cx="75.06" cy="107.96" rx="1.23" ry="0.96" fill="#9c7c4c" opacity="0.8"/>
+    <ellipse cx="61.96" cy="107.65" rx="1.32" ry="0.94" fill="#9c7c4c" opacity="0.8"/>
+    <path d="M 12 84 C 24 96 36 100 50 100 C 64 100 76 96 88 84" fill="none" stroke="#7a4a22" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+    <path d="M 50 8 C 68 8 92 28 92 60 C 92 92 74 116 50 116 C 48 80 51 40 50 8 Z" fill="none" stroke="#3b1a08" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 47 9 C 48 4 50 1 52 1 C 53 3 53 6 53 9 Z" fill="#4a230c" stroke="#2e1406" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

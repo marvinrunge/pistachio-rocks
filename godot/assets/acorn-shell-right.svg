@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="240" viewBox="0 0 100 120">
+  <title>Acorn shell (right half)</title>
+  <defs>
+    <clipPath id="acorn-clip-left"><path d="M 50 6 C 51 40 49 80 50 117 C 28 104 14 76 16 50 C 12 50 5 48 5 42 C 5 20 28 6 50 6 Z"/></clipPath>
+    <clipPath id="acorn-clip-right"><path d="M 50 6 C 72 6 95 20 95 42 C 95 48 88 50 84 50 C 86 76 72 104 50 117 C 49 80 51 40 50 6 Z"/></clipPath>
+  </defs>
+    <path d="M 50 6 C 72 6 95 20 95 42 C 95 48 88 50 84 50 C 86 76 72 104 50 117 C 49 80 51 40 50 6 Z" fill="#b9772f"/>
+  <g clip-path="url(#acorn-clip-right)">
+    <path d="M 84 50 C 86 74 74 100 52 115 C 68 98 76 76 76 52 Z" fill="#8a5420"/>
+    <path d="M 58 52 Q 53.65 81.86 52.4 112 Q 54.84 81.97 58 52 Z" fill="#8a5420" opacity="0.45"/>
+    <path d="M 66 52 Q 57.92 81.54 54.8 112 Q 59.1 81.76 66 52 Z" fill="#8a5420" opacity="0.45"/>
+    <path d="M 74 52 Q 62.25 81.06 57.2 112 Q 63.4 81.39 74 52 Z" fill="#8a5420" opacity="0.45"/>
+    <path d="M 50 6 C 72 6 95 20 95 42 C 95 48 89 51 82 50 C 70 49 60 52 50 52 C 40 52 30 49 18 50 C 11 51 5 48 5 42 C 5 20 28 6 50 6 Z" fill="#7d5a2c"/>
+    <path d="M -10 17 Q -6 10 -2 17" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M -3 17 Q 1 10 5 17" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 4 17 Q 8 10 12 17" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 11 17 Q 15 10 19 17" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 18 17 Q 22 10 26 17" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 25 17 Q 29 10 33 17" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 32 17 Q 36 10 40 17" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 39 17 Q 43 10 47 17" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 46 17 Q 50 10 54 17" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 53 17 Q 57 10 61 17" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 60 17 Q 64 10 68 17" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 67 17 Q 71 10 75 17" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 74 17 Q 78 10 82 17" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 81 17 Q 85 10 89 17" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 88 17 Q 92 10 96 17" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 95 17 Q 99 10 103 17" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 102 17 Q 106 10 110 17" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M -6.5 24 Q -2.5 17 1.5 24" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 0.5 24 Q 4.5 17 8.5 24" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 7.5 24 Q 11.5 17 15.5 24" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 14.5 24 Q 18.5 17 22.5 24" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 21.5 24 Q 25.5 17 29.5 24" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 28.5 24 Q 32.5 17 36.5 24" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 35.5 24 Q 39.5 17 43.5 24" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 42.5 24 Q 46.5 17 50.5 24" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 49.5 24 Q 53.5 17 57.5 24" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 56.5 24 Q 60.5 17 64.5 24" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 63.5 24 Q 67.5 17 71.5 24" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 70.5 24 Q 74.5 17 78.5 24" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 77.5 24 Q 81.5 17 85.5 24" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 84.5 24 Q 88.5 17 92.5 24" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 91.5 24 Q 95.5 17 99.5 24" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 98.5 24 Q 102.5 17 106.5 24" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 105.5 24 Q 109.5 17 113.5 24" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M -10 31 Q -6 24 -2 31" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M -3 31 Q 1 24 5 31" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 4 31 Q 8 24 12 31" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 11 31 Q 15 24 19 31" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 18 31 Q 22 24 26 31" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 25 31 Q 29 24 33 31" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 32 31 Q 36 24 40 31" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 39 31 Q 43 24 47 31" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 46 31 Q 50 24 54 31" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 53 31 Q 57 24 61 31" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 60 31 Q 64 24 68 31" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 67 31 Q 71 24 75 31" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 74 31 Q 78 24 82 31" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 81 31 Q 85 24 89 31" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 88 31 Q 92 24 96 31" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 95 31 Q 99 24 103 31" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 102 31 Q 106 24 110 31" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M -6.5 38 Q -2.5 31 1.5 38" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 0.5 38 Q 4.5 31 8.5 38" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 7.5 38 Q 11.5 31 15.5 38" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 14.5 38 Q 18.5 31 22.5 38" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 21.5 38 Q 25.5 31 29.5 38" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 28.5 38 Q 32.5 31 36.5 38" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 35.5 38 Q 39.5 31 43.5 38" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 42.5 38 Q 46.5 31 50.5 38" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 49.5 38 Q 53.5 31 57.5 38" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 56.5 38 Q 60.5 31 64.5 38" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 63.5 38 Q 67.5 31 71.5 38" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 70.5 38 Q 74.5 31 78.5 38" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 77.5 38 Q 81.5 31 85.5 38" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 84.5 38 Q 88.5 31 92.5 38" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 91.5 38 Q 95.5 31 99.5 38" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 98.5 38 Q 102.5 31 106.5 38" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 105.5 38 Q 109.5 31 113.5 38" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M -10 45 Q -6 38 -2 45" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M -3 45 Q 1 38 5 45" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 4 45 Q 8 38 12 45" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 11 45 Q 15 38 19 45" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 18 45 Q 22 38 26 45" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 25 45 Q 29 38 33 45" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 32 45 Q 36 38 40 45" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 39 45 Q 43 38 47 45" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 46 45 Q 50 38 54 45" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 53 45 Q 57 38 61 45" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 60 45 Q 64 38 68 45" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 67 45 Q 71 38 75 45" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 74 45 Q 78 38 82 45" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 81 45 Q 85 38 89 45" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 88 45 Q 92 38 96 45" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 95 45 Q 99 38 103 45" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 102 45 Q 106 38 110 45" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M -6.5 52 Q -2.5 45 1.5 52" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 0.5 52 Q 4.5 45 8.5 52" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 7.5 52 Q 11.5 45 15.5 52" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 14.5 52 Q 18.5 45 22.5 52" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 21.5 52 Q 25.5 45 29.5 52" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 28.5 52 Q 32.5 45 36.5 52" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 35.5 52 Q 39.5 45 43.5 52" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 42.5 52 Q 46.5 45 50.5 52" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 49.5 52 Q 53.5 45 57.5 52" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 56.5 52 Q 60.5 45 64.5 52" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 63.5 52 Q 67.5 45 71.5 52" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 70.5 52 Q 74.5 45 78.5 52" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 77.5 52 Q 81.5 45 85.5 52" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 84.5 52 Q 88.5 45 92.5 52" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 91.5 52 Q 95.5 45 99.5 52" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 98.5 52 Q 102.5 45 106.5 52" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 105.5 52 Q 109.5 45 113.5 52" fill="#9b7640" stroke="#4f3414" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 92 38 C 90 46 86 48 80 48 C 86 44 88 40 90 34 Z" fill="#4f3414"/>
+    <path d="M 5 44 C 20 52 36 52 50 52 C 64 52 80 52 95 44" fill="none" stroke="#3b2810" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+    <path d="M 50 6 C 72 6 95 20 95 42 C 95 48 88 50 84 50 C 86 76 72 104 50 117 C 49 80 51 40 50 6 Z" fill="none" stroke="#3b2810" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 48 8 C 48 4 50 0 54 -0.5 C 55 1 54 4 53 8 Z" fill="#5b3a17" stroke="#2f1d08" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

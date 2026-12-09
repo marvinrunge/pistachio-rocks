@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="240" viewBox="0 0 100 120">
+  <title>Acorn seed</title>
+    <path d="M 50 14 C 66 14 76 30 76 54 C 76 80 64 104 50 112 C 36 104 24 80 24 54 C 24 30 34 14 50 14 Z" fill="#e9d39a" stroke="#6b5424" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 50 16 C 38 18 29 32 29 54 C 29 76 38 96 48 108 C 40 92 35 74 36 54 C 37 36 42 24 50 16 Z" fill="#f6e8bf"/>
+    <path d="M 40 30 C 35 38 33 48 34 58 C 37 48 40 40 45 34 Z" fill="#fffbe6"/>
+    <path d="M 72 58 C 71 80 62 100 52 110 C 66 96 70 78 70 60 Z" fill="#c9ad68"/>
+    <path d="M 50 20 Q 49.1 62 50 104 Q 50.9 62 50 20 Z" fill="#bfa25d" opacity="0.8"/>
+</svg>

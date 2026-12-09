@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="240" viewBox="0 0 100 120">
+  <title>Almond seed</title>
+    <path d="M 52 12 C 64 24 75 50 75 76 C 75 98 64 110 50 110 C 36 110 25 98 25 76 C 25 50 40 24 52 12 Z" fill="#9a4f24" stroke="#4a230c" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 50 16 C 40 28 30 52 30 76 C 30 94 38 104 48 106 C 40 96 36 80 37 64 C 38 44 44 28 50 16 Z" fill="#b8693a"/>
+    <path d="M 44 34 C 38 46 35 60 36 72 C 38 66 40 52 46 40 C 47 37 46 34 44 34 Z" fill="#dc955e"/>
+    <path d="M 70 72 C 71 90 64 102 52 106 C 62 106 72 96 72 80 C 72 77 71 74 70 72 Z" fill="#7b3a18"/>
+    <path d="M 52 22 Q 53.7 61.12 49 100 Q 55.3 61.18 52 22 Z" fill="#7b3a18" opacity="0.75"/>
+    <path d="M 60 34 Q 57.2 65.12 62 96 Q 58.8 65.07 60 34 Z" fill="#7b3a18" opacity="0.75"/>
+    <path d="M 42 40 Q 42.2 66.05 40 92 Q 43.8 66.11 42 40 Z" fill="#7b3a18" opacity="0.75"/>
+    <path d="M 66 52 Q 63.2 71 66 90 Q 64.8 71 66 52 Z" fill="#7b3a18" opacity="0.75"/>
+</svg>

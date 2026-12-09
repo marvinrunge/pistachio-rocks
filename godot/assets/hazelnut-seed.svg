@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="240" viewBox="0 0 100 120">
+  <title>Hazelnut seed</title>
+    <path d="M 50 14 C 70 14 82 34 82 60 C 82 88 68 108 50 108 C 32 108 18 88 18 60 C 18 34 30 14 50 14 Z" fill="#f0d9a8" stroke="#5a3416" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M 50 15 C 68 15 81 34 81 58 C 81 66 79 74 76 80 C 70 72 66 76 60 70 C 54 64 48 72 42 66 C 36 60 30 70 22 66 C 19 60 19 54 19 50 C 20 30 32 15 50 15 Z" fill="#8f4f22"/>
+    <path d="M 76 80 C 72 96 62 106 50 107 C 64 100 70 90 72 78 Z" fill="#7a4019"/>
+    <path d="M 36 24 C 28 32 24 42 23 52 C 28 44 32 36 40 30 C 40 27 38 24 36 24 Z" fill="#b9733c"/>
+    <path d="M 44 20 Q 43.27 40.34 38 60 Q 44.66 40.55 44 20 Z" fill="#6a3312" opacity="0.7"/>
+    <path d="M 58 20 Q 57.33 42.5 64 64 Q 58.72 42.31 58 20 Z" fill="#6a3312" opacity="0.7"/>
+    <path d="M 50 18 Q 49.3 40 50 62 Q 50.7 40 50 18 Z" fill="#6a3312" opacity="0.7"/>
+    <ellipse cx="44" cy="88" rx="9" ry="7" fill="#fbeccb" transform="rotate(-20 44 88)"/>
+    <ellipse cx="60" cy="96" rx="6" ry="4" fill="#e0c48e" transform="rotate(10 60 96)"/>
+</svg>
