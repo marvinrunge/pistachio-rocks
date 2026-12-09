@@ -1,0 +1,409 @@
+name: iOS
+
+# Builds the iOS version of the game on a macOS runner.
+#
+# - Without the signing secrets the job exports the Xcode project, proves that it
+#   compiles (unsigned device build) and uploads the project and an unsigned .ipa.
+# - With IOS_CERTIFICATE_P12_BASE64 and IOS_PROVISIONING_PROFILE_BASE64 it builds a
+#   signed App Store .ipa. Tags and manual runs with "testflight" ticked upload it to
+#   TestFlight when the App Store Connect API key secrets are set as well.
+#
+# The one-time Apple setup (certificate, profile, App Store Connect app and API key)
+# is described in README.md.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      testflight:
+        description: Upload the signed build to TestFlight (needs the signing and App Store Connect secrets)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  # Never cancel a run that may be uploading to App Store Connect.
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    name: Smoke test
+    uses: ./.github/workflows/test.yml
+
+  ios:
+    name: iOS build
+    needs: test
+    # Pinned instead of macos-latest so that the Xcode major version only changes
+    # when this line does. App Store uploads need Xcode 26 / the iOS 26 SDK or later.
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      BUNDLE_ID: rocks.pistachio.game
+      # Home screen name. The project's application/config/name is "Pistachio (Godot)".
+      DISPLAY_NAME: Pistachio
+      EXPORT_DIR: ${{ github.workspace }}/builds/ios
+      HAS_SIGNING: ${{ secrets.IOS_CERTIFICATE_P12_BASE64 != '' && secrets.IOS_PROVISIONING_PROFILE_BASE64 != '' }}
+      HAS_ASC_KEY: ${{ secrets.APP_STORE_CONNECT_KEY_ID != '' && secrets.APP_STORE_CONNECT_ISSUER_ID != '' && secrets.APP_STORE_CONNECT_API_KEY_BASE64 != '' }}
+      WANTS_TESTFLIGHT: ${{ startsWith(github.ref, 'refs/tags/v') || inputs.testflight == true }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Set up Godot
+        uses: ./.github/actions/setup-godot
+        with:
+          templates: ios.zip
+
+      - name: Show Xcode version
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          echo "iOS SDK: $(xcrun --sdk iphoneos --show-sdk-version)"
+
+      - name: Resolve version
+        id: version
+        run: |
+          set -euo pipefail
+          game_version="$(sed -nE 's/^const GAME_VERSION := "([^"]+)".*/\1/p' godot/scripts/consts.gd)"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            version="${GITHUB_REF_NAME#v}"
+          else
+            version="$game_version"
+          fi
+          # CFBundleShortVersionString allows at most three numbers ("1.2.3").
+          version="${version%%[-+]*}"
+          if ! [[ "$version" =~ ^[0-9]+(\.[0-9]+){0,2}$ ]]; then
+            echo "::error::Version '$version' is not a valid iOS version (expected e.g. 1.2.3)."
+            exit 1
+          fi
+          if [ "$version" != "$game_version" ]; then
+            echo "::warning::Version $version differs from GAME_VERSION $game_version in godot/scripts/consts.gd."
+          fi
+          # CFBundleVersion has to grow with every upload of the same version.
+          build="${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}"
+          echo "iOS version $version, build $build"
+          {
+            echo "version=$version"
+            echo "build=$build"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Explain the unsigned build
+        if: env.HAS_SIGNING != 'true'
+        run: |
+          set -euo pipefail
+          echo "::notice::IOS_CERTIFICATE_P12_BASE64 / IOS_PROVISIONING_PROFILE_BASE64 are not set: building an unsigned app. See README.md (iOS) for the Apple setup."
+
+      - name: Install the signing certificate and provisioning profile
+        id: signing
+        if: env.HAS_SIGNING == 'true'
+        env:
+          CERTIFICATE_P12_BASE64: ${{ secrets.IOS_CERTIFICATE_P12_BASE64 }}
+          CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+          PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+        run: |
+          set -euo pipefail
+          keychain="$RUNNER_TEMP/pistachio-signing.keychain-db"
+          keychain_password="$(openssl rand -hex 24)"
+          echo "::add-mask::$keychain_password"
+
+          # Temporary keychain with the distribution certificate and its private key.
+          echo "keychain=$keychain" >> "$GITHUB_OUTPUT"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          printf '%s' "$CERTIFICATE_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" -P "$CERTIFICATE_PASSWORD" \
+            -f pkcs12 -T /usr/bin/codesign -T /usr/bin/security
+          rm -f "$RUNNER_TEMP/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain" > /dev/null
+          # Search the new keychain first and keep the existing ones (system roots).
+          existing="$(security list-keychains -d user | tr -d '" ')"
+          # shellcheck disable=SC2086 # one keychain path per line, no spaces
+          security list-keychains -d user -s "$keychain" $existing
+
+          # The first valid identity, e.g.: 1) 0123...ABCD "Apple Distribution: Jane Doe (A1B2C3D4E5)"
+          identities="$(security find-identity -v -p codesigning "$keychain")"
+          echo "$identities"
+          identity_sha1="$(echo "$identities" | sed -nE 's/^ *1\) ([0-9A-F]{40}) ".*"$/\1/p')"
+          identity_name="$(echo "$identities" | sed -nE 's/^ *1\) [0-9A-F]{40} "(.*)"$/\1/p')"
+          if [ -z "$identity_sha1" ] || [ -z "$identity_name" ]; then
+            echo "::error::IOS_CERTIFICATE_P12_BASE64 holds no valid code signing identity (wrong IOS_CERTIFICATE_PASSWORD, no private key in the .p12, or an expired/revoked certificate)."
+            exit 1
+          fi
+
+          # Provisioning profile: read its UUID and team and check that it fits.
+          profile="$RUNNER_TEMP/profile.mobileprovision"
+          profile_plist="$RUNNER_TEMP/profile.plist"
+          printf '%s' "$PROVISIONING_PROFILE_BASE64" | base64 --decode > "$profile"
+          security cms -D -i "$profile" -o "$profile_plist"
+          has_key() { /usr/libexec/PlistBuddy -c "Print :$1" "$profile_plist" > /dev/null 2>&1; }
+          value() { /usr/libexec/PlistBuddy -c "Print :$1" "$profile_plist" 2> /dev/null || true; }
+          uuid="$(value UUID)"
+          team_id="$(value TeamIdentifier:0)"
+          app_id="$(value Entitlements:application-identifier)"
+          echo "Profile '$(value Name)' $uuid, team $team_id, app ID $app_id, expires $(value ExpirationDate)"
+          if ! [[ "$uuid" =~ ^[0-9A-Fa-f-]{36}$ && "$team_id" =~ ^[A-Z0-9]{10}$ ]]; then
+            echo "::error::IOS_PROVISIONING_PROFILE_BASE64 does not hold a valid provisioning profile."
+            exit 1
+          fi
+          echo "profile-uuid=$uuid" >> "$GITHUB_OUTPUT"
+          if [ "$app_id" != "$team_id.$BUNDLE_ID" ]; then
+            echo "::error::The provisioning profile is for the app ID '$app_id', expected '$team_id.$BUNDLE_ID'."
+            exit 1
+          fi
+          if has_key ProvisionedDevices || has_key ProvisionsAllDevices || [ "$(value Entitlements:get-task-allow)" = "true" ]; then
+            echo "::error::The provisioning profile is not an App Store distribution profile."
+            exit 1
+          fi
+          if [[ "$identity_name" != *"($team_id)" ]]; then
+            echo "::error::The certificate '$identity_name' does not belong to the profile's team $team_id."
+            exit 1
+          fi
+          # Xcode 16 and later read profiles from UserData, older versions from MobileDevice.
+          for dir in "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles" "$HOME/Library/MobileDevice/Provisioning Profiles"; do
+            mkdir -p "$dir"
+            cp "$profile" "$dir/$uuid.mobileprovision"
+          done
+          {
+            echo "identity-sha1=$identity_sha1"
+            echo "identity-name=$identity_name"
+            echo "team-id=$team_id"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Configure the export preset
+        env:
+          TEAM_ID: ${{ steps.signing.outputs.team-id }}
+          PROFILE_UUID: ${{ steps.signing.outputs.profile-uuid }}
+          SHORT_VERSION: ${{ steps.version.outputs.version }}
+          BUILD_NUMBER: ${{ steps.version.outputs.build }}
+        # Fills the CI-only values of the "iOS" preset in this checkout. Godot needs some
+        # team ID even for an unsigned project, so a placeholder is used without secrets.
+        run: |
+          set -euo pipefail
+          python3 -I - <<'EOF'
+          import os
+          import re
+          import sys
+
+          path = "godot/export_presets.cfg"
+          with open(path, encoding="utf-8") as f:
+              lines = f.read().split("\n")
+
+          index = None
+          for i, line in enumerate(lines):
+              match = re.fullmatch(r"\[preset\.(\d+)\]", line.strip())
+              if match and 'name="iOS"' in lines[i + 1 : i + 4]:
+                  index = match.group(1)
+          if index is None:
+              sys.exit('::error::No export preset named "iOS" in ' + path)
+          header = "[preset.%s.options]" % index
+          start = lines.index(header) + 1
+          end = next((i for i in range(start, len(lines)) if lines[i].startswith("[")), len(lines))
+
+          def current(key):
+              for line in lines[start:end]:
+                  if line.startswith(key + "="):
+                      return line.split("=", 1)[1].strip('"')
+              return ""
+
+          values = {
+              "application/app_store_team_id": os.environ["TEAM_ID"]
+              or current("application/app_store_team_id")
+              or "UNSIGNED00",
+              "application/short_version": os.environ["SHORT_VERSION"],
+              "application/version": os.environ["BUILD_NUMBER"],
+              "application/provisioning_profile_specifier_release": os.environ["PROFILE_UUID"],
+          }
+          for key, value in values.items():
+              if not re.fullmatch(r"[A-Za-z0-9.-]*", value):
+                  sys.exit("::error::Unexpected characters in " + key)
+          new = ['%s="%s"' % item for item in values.items()]
+          new.append("application/export_project_only=true")
+          keys = [line.split("=", 1)[0] for line in new]
+          body = [l for l in lines[start:end] if l.strip() and l.split("=", 1)[0] not in keys]
+          lines[start:end] = [""] + body + new + [""]
+          with open(path, "w", encoding="utf-8") as f:
+              f.write("\n".join(lines))
+          print("\n".join([header] + body + new))
+          EOF
+
+      - name: Export the Xcode project
+        run: |
+          set -euo pipefail
+          mkdir -p "$EXPORT_DIR"
+          godot --headless --path godot --export-release "iOS" "$EXPORT_DIR/Pistachio.xcodeproj"
+          test -f "$EXPORT_DIR/Pistachio.xcodeproj/project.pbxproj"
+          test -s "$EXPORT_DIR/Pistachio.pck"
+          ls -la "$EXPORT_DIR"
+
+      - name: Upload the Xcode project
+        uses: actions/upload-artifact@v4
+        with:
+          name: pistachio-ios-xcode
+          path: builds/ios/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Build the unsigned app
+        if: steps.signing.outcome != 'success'
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/Pistachio.xcarchive"
+          xcodebuild archive -quiet \
+            -project "$EXPORT_DIR/Pistachio.xcodeproj" \
+            -scheme Pistachio \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$archive" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            INFOPLIST_KEY_CFBundleDisplayName="$DISPLAY_NAME"
+          app="$archive/Products/Applications/Pistachio.app"
+          plutil -p "$app/Info.plist" | grep -E '"CF(BundleIdentifier|BundleDisplayName|BundleShortVersionString|BundleVersion)"'
+          # Unsigned .ipa, e.g. for re-signing with a sideloading tool.
+          mkdir -p "$RUNNER_TEMP/unsigned/Payload" builds/ios-unsigned
+          cp -R "$app" "$RUNNER_TEMP/unsigned/Payload/"
+          (cd "$RUNNER_TEMP/unsigned" && zip -qry "$GITHUB_WORKSPACE/builds/ios-unsigned/Pistachio-unsigned.ipa" Payload)
+          ls -la builds/ios-unsigned
+
+      - name: Upload the unsigned app
+        if: steps.signing.outcome != 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: pistachio-ios-unsigned
+          path: builds/ios-unsigned/Pistachio-unsigned.ipa
+          if-no-files-found: error
+
+      - name: Build the signed .ipa
+        if: steps.signing.outcome == 'success'
+        env:
+          KEYCHAIN: ${{ steps.signing.outputs.keychain }}
+          IDENTITY_NAME: ${{ steps.signing.outputs.identity-name }}
+          IDENTITY_SHA1: ${{ steps.signing.outputs.identity-sha1 }}
+          PROFILE_UUID: ${{ steps.signing.outputs.profile-uuid }}
+          TEAM_ID: ${{ steps.signing.outputs.team-id }}
+        # xcodebuild runs here instead of inside Godot: Godot's own .ipa build cannot
+        # pass the keychain or the signing identity and adds -allowProvisioningUpdates,
+        # which needs an Xcode account that a runner does not have.
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/Pistachio.xcarchive"
+          xcodebuild archive -quiet \
+            -project "$EXPORT_DIR/Pistachio.xcodeproj" \
+            -scheme Pistachio \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$archive" \
+            CODE_SIGN_IDENTITY="$IDENTITY_NAME" \
+            OTHER_CODE_SIGN_FLAGS="--keychain $KEYCHAIN" \
+            INFOPLIST_KEY_CFBundleDisplayName="$DISPLAY_NAME"
+
+          options="$RUNNER_TEMP/ExportOptions.plist"
+          cat > "$options" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key>
+            <string>app-store-connect</string>
+            <key>destination</key>
+            <string>export</string>
+            <key>teamID</key>
+            <string>$TEAM_ID</string>
+            <key>signingStyle</key>
+            <string>manual</string>
+            <key>signingCertificate</key>
+            <string>$IDENTITY_SHA1</string>
+            <key>provisioningProfiles</key>
+            <dict>
+              <key>$BUNDLE_ID</key>
+              <string>$PROFILE_UUID</string>
+            </dict>
+            <key>manageAppVersionAndBuildNumber</key>
+            <false/>
+          </dict>
+          </plist>
+          EOF
+          plutil -lint "$options"
+
+          mkdir -p builds/ios-signed
+          xcodebuild -exportArchive \
+            -archivePath "$archive" \
+            -exportOptionsPlist "$options" \
+            -exportPath "$GITHUB_WORKSPACE/builds/ios-signed"
+          test -s builds/ios-signed/Pistachio.ipa
+          plutil -p "$archive/Products/Applications/Pistachio.app/Info.plist" | grep -E '"CF(BundleIdentifier|BundleDisplayName|BundleShortVersionString|BundleVersion)"'
+          ls -la builds/ios-signed
+
+      - name: Upload the signed .ipa
+        if: steps.signing.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: pistachio-ios
+          path: builds/ios-signed/Pistachio.ipa
+          if-no-files-found: error
+
+      - name: Explain the skipped TestFlight upload
+        if: env.WANTS_TESTFLIGHT == 'true' && (steps.signing.outcome != 'success' || env.HAS_ASC_KEY != 'true')
+        run: |
+          set -euo pipefail
+          echo "::notice::TestFlight upload skipped: it needs the signing secrets and APP_STORE_CONNECT_KEY_ID, APP_STORE_CONNECT_ISSUER_ID and APP_STORE_CONNECT_API_KEY_BASE64."
+
+      - name: Upload to TestFlight
+        if: env.WANTS_TESTFLIGHT == 'true' && steps.signing.outcome == 'success' && env.HAS_ASC_KEY == 'true'
+        timeout-minutes: 30
+        env:
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          API_KEY_BASE64: ${{ secrets.APP_STORE_CONNECT_API_KEY_BASE64 }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$KEY_ID" =~ ^[A-Z0-9]{10}$ ]]; then
+            echo "::error::APP_STORE_CONNECT_KEY_ID should be the 10-character key ID."
+            exit 1
+          fi
+          if ! [[ "$ISSUER_ID" =~ ^[0-9a-fA-F-]{36}$ ]]; then
+            echo "::error::APP_STORE_CONNECT_ISSUER_ID should be the issuer ID (a UUID)."
+            exit 1
+          fi
+          # altool looks for AuthKey_<key ID>.p8 in ~/.appstoreconnect/private_keys.
+          key_dir="$HOME/.appstoreconnect/private_keys"
+          mkdir -p "$key_dir"
+          key_file="$key_dir/AuthKey_$KEY_ID.p8"
+          if [[ "$API_KEY_BASE64" == *"BEGIN PRIVATE KEY"* ]]; then
+            printf '%s\n' "$API_KEY_BASE64" > "$key_file"  # the .p8 itself was pasted
+          else
+            printf '%s' "$API_KEY_BASE64" | base64 --decode > "$key_file"
+          fi
+          chmod 600 "$key_file"
+          if ! grep -q "BEGIN PRIVATE KEY" "$key_file"; then
+            echo "::error::APP_STORE_CONNECT_API_KEY_BASE64 is not a base64-encoded AuthKey_*.p8 file."
+            exit 1
+          fi
+          xcrun altool --upload-app -f builds/ios-signed/Pistachio.ipa -t ios \
+            --apiKey "$KEY_ID" --apiIssuer "$ISSUER_ID"
+          echo "::notice::Uploaded to App Store Connect. The build shows up in TestFlight after Apple has processed it."
+
+      - name: Remove the signing material
+        if: always()
+        env:
+          KEYCHAIN: ${{ steps.signing.outputs.keychain }}
+          PROFILE_UUID: ${{ steps.signing.outputs.profile-uuid }}
+        run: |
+          set -euo pipefail
+          if [ -n "$KEYCHAIN" ] && [ -f "$KEYCHAIN" ]; then
+            security delete-keychain "$KEYCHAIN" || echo "::warning::Could not delete the temporary keychain."
+          fi
+          rm -f "$RUNNER_TEMP/certificate.p12" "$RUNNER_TEMP/profile.mobileprovision" "$RUNNER_TEMP/profile.plist"
+          rm -rf "$HOME/.appstoreconnect/private_keys"
+          if [ -n "$PROFILE_UUID" ]; then
+            rm -f "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/$PROFILE_UUID.mobileprovision" \
+              "$HOME/Library/MobileDevice/Provisioning Profiles/$PROFILE_UUID.mobileprovision"
+          fi
