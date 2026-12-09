@@ -131,6 +131,16 @@ func _migrate_progress() -> void:
 	_save()
 
 
+## Whether finished runs are posted to the world leaderboard.
+func get_post_online() -> bool:
+	return bool(_config.get_value("settings", "post_online", true))
+
+
+func set_post_online(value: bool) -> void:
+	_config.set_value("settings", "post_online", value)
+	_save()
+
+
 func get_muted() -> bool:
 	return bool(_config.get_value("settings", "muted", false))
 

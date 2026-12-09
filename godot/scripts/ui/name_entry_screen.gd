@@ -1,5 +1,6 @@
 extends Control
-## Run summary plus the name prompt for the local score table.
+## Run summary plus the name prompt for the score tables. The switch below
+## the name decides whether the run is also posted to the world leaderboard.
 
 signal name_submitted(name: String)
 
@@ -13,6 +14,9 @@ var _unlock_banner: Control
 
 func _ready() -> void:
 	%SubmitButton.pressed.connect(_submit)
+	%PostOnline.toggled.connect(func(on: bool):
+		Sfx.play_ui_select()
+		SaveData.set_post_online(on))
 	_name_edit.text_submitted.connect(func(_text): _submit())
 
 
@@ -29,6 +33,8 @@ func present(stats: Dictionary, unlocked: Array[String] = []) -> void:
 		_column.move_child(_unlock_banner, 1)
 		Sfx.play_achievement()
 	_name_edit.text = SaveData.get_player_name()
+	%PostOnline.visible = Leaderboard.is_enabled()
+	%PostOnline.set_pressed_no_signal(SaveData.get_post_online())
 	# Deferred: the screen only becomes visible after this call returns, and a
 	# hidden control cannot take focus.
 	_name_edit.grab_focus.call_deferred()

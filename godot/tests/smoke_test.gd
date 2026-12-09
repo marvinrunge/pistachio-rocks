@@ -41,6 +41,8 @@ var _frames := 0
 func _initialize() -> void:
 	_backup_save()
 	_save_data = root.get_node("SaveData")
+	# Hermetic: no network access (tests/online_test.gd covers the leaderboard).
+	root.get_node("Leaderboard").base_url = ""
 	_main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(_main)
 	_game = _main.get_node("Game")
@@ -57,6 +59,7 @@ func _run() -> void:
 	await _check_menus()
 	await _check_unlocks()
 	_check_stat_math()
+	await _check_leaderboard_offline()
 	for character in Characters.LIST:
 		await _play_character(character["id"])
 	await _tour_events()
@@ -73,6 +76,46 @@ func _run() -> void:
 	OS.delay_msec(250)
 	await _frames_pass(2)
 	quit(1 if not _failures.is_empty() else 0)
+
+
+# --- Leaderboard (offline) ----------------------------------------------------
+
+
+func _check_leaderboard_offline() -> void:
+	var leaderboard := root.get_node("Leaderboard")
+	_expect(not leaderboard.is_enabled(), "leaderboard is disabled for the smoke test")
+	var response: Dictionary = await leaderboard.fetch_scores()
+	_expect(not response["ok"] and response["status"] == "OFFLINE", "offline leaderboard fails cleanly")
+	var payload: Dictionary = leaderboard.run_payload({
+		"score": 123.0, "year": 1, "month": 2, "month_reached": 15, "rocks_destroyed": 40,
+		"acquired_skills": [{"id": "agility"}, "waterAffinity"],
+		"achievements": [{"id": "rockBreaker", "level": 2, "progress": 3, "target": 100}],
+		"max_health": 37.5, "final_speed": 208.0, "character_id": "walnut",
+	}, "  A very long name for a nut player  ")
+	_expect(payload["score"] is int and payload["score"] == 123, "payload score is an int")
+	_expect(payload["name"] == "A very long name for", "payload name is trimmed to 20 characters")
+	_expect(Array(payload["acquired_skills"]) == ["agility", "waterAffinity"], "payload skills are plain ids")
+	_expect(Array(payload["achievements"]) == [{"id": "rockBreaker", "level": 2}], "payload achievements keep id and level")
+	_expect(payload["version"] == Consts.GAME_VERSION, "payload carries the game version")
+	# The world tab explains that the leaderboard is off instead of hanging.
+	var screen := _main.get_node("%HighScoresScreen")
+	_main._set_screen(_main.Screen.HIGH_SCORES)
+	screen.present()
+	screen.get_node("%WorldTab").pressed.emit()
+	await _frames_pass(2)
+	_expect(_label_texts(screen).any(func(text): return text.contains("turned off")), "world tab reports the disabled leaderboard")
+	screen.get_node("%DeviceTab").pressed.emit()
+	await _frames_pass(2)
+	_main._show_start()
+	await _frames_pass(2)
+
+
+func _label_texts(node: Node) -> Array:
+	var texts := []
+	for child in node.find_children("*", "Label", true, false):
+		if child.is_visible_in_tree():
+			texts.append(child.text)
+	return texts
 
 
 # --- Menus -------------------------------------------------------------------

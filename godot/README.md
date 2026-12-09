@@ -106,8 +106,9 @@ scripts/       Gameplay logic
   hud.gd                 In-game HUD
   sfx.gd                 Procedural sound synthesis (autoload)
   save_data.gd           Local settings and high scores (autoload)
+  leaderboard.gd         World leaderboard client (autoload, see below)
   ui/                    Menu screens and shared UI helpers
-tests/         Headless smoke test
+tests/         Headless smoke test and the online leaderboard test
 ```
 
 ## Testing
@@ -124,6 +125,32 @@ that every season and weather event runs at least once. Invariants are
 checked on every frame, and the process exits with a non-zero code if one fails.
 Your local save file is restored afterwards. CI runs the test on every change
 (`.github/workflows/test.yml`) and also fails on any `SCRIPT ERROR` in the log.
+
+## World leaderboard
+
+`scripts/leaderboard.gd` talks to three Firebase callable functions (`start`,
+`submit`, `scores`; source in [`../functions`](../functions)). Every run opens a
+server session when it starts; on the game-over screen the player decides whether the
+run is posted (the switch is remembered). The server only accepts a run with an
+unused session and plausible numbers: the months survived must fit into the time since
+the session started, and the score must fit the months and rocks. Without a connection
+every call fails after 10 seconds and the game carries on with its local scores.
+
+The high scores screen has a *This device* and a *World* tab. The world list is per
+game version (`GAME_VERSION`), like the local one.
+
+For tests the backend address can be changed: `-- --leaderboard-url=<url>` on the
+command line, the environment variable `PISTACHIO_LEADERBOARD_URL`, or in the Web build
+`?leaderboard=off` / `?leaderboard=http://127.0.0.1:<port>/...`. `off` disables all
+network access (the smoke test does this). `tests/online_test.gd` runs against the
+Firebase emulators:
+
+```bash
+cd functions && npm ci
+npx firebase emulators:exec --only functions,firestore \
+  "godot --headless --path ../godot -s res://tests/online_test.gd -- \
+   --leaderboard-url=http://127.0.0.1:5001/pistachio-rocksgit-75387-5c432/europe-west3"
+```
 
 ## Exporting
 

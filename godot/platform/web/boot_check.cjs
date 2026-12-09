@@ -7,6 +7,7 @@
 // failed requests, the loader's error notice or a canvas that stays blank.
 //
 //   node boot_check.cjs <url of index.html> <output directory>
+//   (append ?leaderboard=off to keep the game from calling the online leaderboard)
 //
 // Needs Playwright (`npm install playwright-core`; NODE_PATH may point at it).
 // BROWSER_CHANNEL=chrome uses the installed Google Chrome instead of

@@ -20,6 +20,7 @@ config/icon="res://icon.svg"
 
 SaveData="*res://scripts/save_data.gd"
 Sfx="*res://scripts/sfx.gd"
+Leaderboard="*res://scripts/leaderboard.gd"
 
 [display]
 

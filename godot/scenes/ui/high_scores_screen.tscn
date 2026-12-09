@@ -1,7 +1,9 @@
-[gd_scene load_steps=3 format=3 uid="uid://bp1st4chi0scores"]
+[gd_scene load_steps=5 format=3 uid="uid://bp1st4chi0scores"]
 
 [ext_resource type="Script" path="res://scripts/ui/high_scores_screen.gd" id="1_scores"]
 [ext_resource type="Texture2D" path="res://assets/icons/back.svg" id="2_back"]
+[ext_resource type="Texture2D" path="res://assets/icons/device.svg" id="3_device"]
+[ext_resource type="Texture2D" path="res://assets/icons/globe.svg" id="4_globe"]
 
 [node name="HighScoresScreen" type="Control"]
 layout_mode = 3
@@ -43,6 +45,30 @@ theme_override_colors/font_color = Color(0.98, 0.8, 0.29, 1)
 text = "High Scores"
 horizontal_alignment = 1
 
+[node name="Tabs" type="HBoxContainer" parent="Center/Column"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 8
+alignment = 1
+
+[node name="DeviceTab" type="Button" parent="Center/Column/Tabs"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(200, 0)
+layout_mode = 2
+toggle_mode = true
+button_pressed = true
+text = "This device"
+icon = ExtResource("3_device")
+expand_icon = false
+
+[node name="WorldTab" type="Button" parent="Center/Column/Tabs"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(200, 0)
+layout_mode = 2
+toggle_mode = true
+text = "World"
+icon = ExtResource("4_globe")
+
 [node name="Panel" type="PanelContainer" parent="Center/Column"]
 layout_mode = 2
 
@@ -57,6 +83,15 @@ unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 4
+
+[node name="Status" type="Label" parent="Center/Column"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(640, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.64, 0.9, 0.21, 1)
+theme_override_font_sizes/font_size = 16
+horizontal_alignment = 1
+autowrap_mode = 3
 
 [node name="Hint" type="Label" parent="Center/Column"]
 unique_name_in_owner = true

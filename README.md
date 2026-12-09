@@ -20,7 +20,9 @@ and iOS. An earlier React + Canvas version has been retired.
 - **Skills:** choose a new skill at the end of every month. Stat skills scale
   with the nut you play.
 - **Eight nuts to unlock:** each one has its own strengths and its own challenge.
-- **Achievements** with in-run rewards, local high scores and procedural sound.
+- **World leaderboard:** post your run and see how it ranks worldwide (optional; every
+  score is also kept on your device).
+- **Achievements** with in-run rewards and procedural sound.
 - **Keyboard, gamepad and touch** controls.
 
 ## 🛠️ Running locally

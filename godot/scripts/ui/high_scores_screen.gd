@@ -1,54 +1,232 @@
 extends Control
-## Local score table for the current game version, with per-run details.
+## High scores of the current game version, in two tabs: the runs stored on
+## this device and the world leaderboard (see `Leaderboard`). Every run opens
+## its details.
 
 signal back_pressed
 
+enum Tab { DEVICE, WORLD }
+
 const MEDALS := [Color8(250, 204, 21), Color8(203, 213, 225), Color8(217, 119, 6)]
 const HIGHLIGHT := Color8(163, 230, 53)
+const STATUS_GOOD := Color8(163, 230, 53)
+const STATUS_INFO := Color(1, 1, 1, 0.7)
+const STATUS_ERROR := Color8(252, 165, 165)
 
 @onready var _rows: VBoxContainer = %Rows
 
-var _highlight_rank := 0
+var _tab := Tab.DEVICE
+var _local_rank := 0
 var _detail_open := false
+## True from the end of a run until `Leaderboard.run_posted` answers.
+var _waiting_for_post := false
+## Whether the status line reports the rank of the run that just ended.
+var _show_post := false
+var _world: Dictionary = {}
+var _world_loading := false
+var _fetch_serial := 0
 
 
 func _ready() -> void:
+	var group := ButtonGroup.new()
+	%DeviceTab.button_group = group
+	%WorldTab.button_group = group
+	%DeviceTab.pressed.connect(func(): _switch_to(Tab.DEVICE))
+	%WorldTab.pressed.connect(func(): _switch_to(Tab.WORLD))
 	%BackButton.pressed.connect(func():
 		Sfx.play_ui_select()
 		if _detail_open:
-			present(_highlight_rank)
+			_render()
 		else:
 			back_pressed.emit())
+	Leaderboard.run_posted.connect(_on_run_posted)
 
 
-func present(highlight_rank: int = 0) -> void:
-	_highlight_rank = highlight_rank
+## Opens the screen from the menu.
+func present() -> void:
+	_local_rank = 0
+	_waiting_for_post = false
+	_show_post = false
+	_open(_tab)
+
+
+## Opens the screen after a run. `local_rank` is the run's place in the local
+## table; with `posting` the world tab waits for `Leaderboard.post_run`.
+func present_after_run(local_rank: int, posting: bool) -> void:
+	_local_rank = local_rank
+	_waiting_for_post = posting
+	_show_post = posting
+	_open(Tab.WORLD if posting else Tab.DEVICE)
+
+
+func _open(tab: Tab) -> void:
+	_tab = tab
+	_world = {}
+	(%WorldTab if tab == Tab.WORLD else %DeviceTab).button_pressed = true
+	_render()
+	if tab == Tab.WORLD and not _waiting_for_post:
+		_fetch_world()
+
+
+func _switch_to(tab: Tab) -> void:
+	Sfx.play_ui_select()
+	if tab == _tab and not _detail_open:
+		return
+	_tab = tab
+	_render()
+	if tab == Tab.WORLD and not _waiting_for_post:
+		_fetch_world()
+
+
+func _on_run_posted(_result: Dictionary) -> void:
+	if not _waiting_for_post:
+		return
+	_waiting_for_post = false
+	if visible and _tab == Tab.WORLD:
+		_fetch_world()
+	else:
+		_render()
+
+
+func _fetch_world() -> void:
+	_fetch_serial += 1
+	var serial := _fetch_serial
+	_world_loading = true
+	_render()
+	var response: Dictionary = await Leaderboard.fetch_scores()
+	if serial != _fetch_serial:
+		return
+	_world_loading = false
+	_world = response
+	if _tab == Tab.WORLD and not _detail_open:
+		_render()
+
+
+# --- Rendering -----------------------------------------------------------------
+
+
+func _render() -> void:
 	_detail_open = false
 	%Title.text = "High Scores"
-	%Hint.visible = true
+	%Tabs.visible = true
 	Ui.clear_children(_rows)
+	if _tab == Tab.DEVICE:
+		_render_device()
+	else:
+		_render_world()
+
+
+func _render_device() -> void:
+	_set_status("", STATUS_INFO)
 	var scores := SaveData.get_high_scores()
 	if scores.is_empty():
-		var empty := Ui.label("No runs yet. Go crack some rocks!", 20)
-		empty.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		empty.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		_rows.add_child(empty)
-		%Hint.visible = false
-		%BackButton.grab_focus.call_deferred()
+		_show_message("No runs yet. Go crack some rocks!")
 		return
+	_show_table(scores, _local_rank)
+
+
+func _render_world() -> void:
+	var post: Dictionary = Leaderboard.last_post if _show_post else {}
+	if not Leaderboard.is_enabled():
+		_set_status("", STATUS_INFO)
+		_show_message("The world leaderboard is turned off in this build.")
+		return
+	if _waiting_for_post:
+		_set_status("", STATUS_INFO)
+		_show_message("Posting your run to the world leaderboard...")
+		return
+	if _world_loading or _world.is_empty():
+		_set_status(_post_status(post), _post_color(post))
+		_show_message("Loading the world leaderboard...")
+		return
+	if not _world["ok"]:
+		_set_status(_post_status(post), _post_color(post))
+		_show_message(Leaderboard.describe_failure(_world))
+		return
+
+	var entries: Array = _world["entries"]
+	var own_id := ""
+	var own_rank := 0
+	if post.get("ok", false) and post.get("entry") is Dictionary:
+		own_id = str(post["entry"].get("id", ""))
+		own_rank = int(post["rank"])
+	var status := _post_status(post)
+	if status.is_empty():
+		status = "Top %d of %d runs worldwide (version %s)" % [entries.size(), int(_world["total"]), Consts.GAME_VERSION]
+	_set_status(status, _post_color(post))
+	if entries.is_empty():
+		_show_message("Nobody has posted a run yet. Be the first!")
+		return
+
+	var highlight := 0
+	for i in entries.size():
+		if not own_id.is_empty() and str(entries[i].get("id", "")) == own_id:
+			highlight = i + 1
+	_show_table(entries, highlight)
+	if own_rank > entries.size() and highlight == 0:
+		# The new run did not make the top list: show it below, with its rank.
+		var gap := Ui.label("...", 18, Color(1, 1, 1, 0.4))
+		gap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_rows.add_child(gap)
+		var row := _build_row(own_rank, post["entry"], true)
+		_rows.add_child(row)
+		row.grab_focus.call_deferred()
+
+
+func _post_status(post: Dictionary) -> String:
+	if post.is_empty():
+		return ""
+	if post.get("ok", false):
+		var rank := int(post["rank"])
+		var total := int(post["total"])
+		if rank == 1:
+			return "Your run is #1 in the world!"
+		return "Your run is #%d of %d worldwide." % [rank, total]
+	return Leaderboard.describe_failure(post) + " Your score is saved on this device."
+
+
+func _post_color(post: Dictionary) -> Color:
+	if post.is_empty():
+		return STATUS_INFO
+	return STATUS_GOOD if post.get("ok", false) else STATUS_ERROR
+
+
+func _set_status(text: String, color: Color) -> void:
+	%Status.text = text
+	%Status.visible = not text.is_empty()
+	%Status.add_theme_color_override("font_color", color)
+
+
+func _show_message(text: String) -> void:
+	var message := Ui.label(text, 20)
+	message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	message.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_rows.add_child(message)
+	%Hint.visible = false
+	(%WorldTab if _tab == Tab.WORLD else %DeviceTab).grab_focus.call_deferred()
+
+
+func _show_table(entries: Array, highlight_rank: int) -> void:
+	%Hint.visible = true
 	_rows.add_child(_header())
 	var focus_target: Control = null
-	for i in scores.size():
-		var row := _build_row(i + 1, scores[i], i + 1 == highlight_rank)
+	for i in entries.size():
+		var rank := i + 1
+		var row := _build_row(rank, entries[i], rank == highlight_rank)
 		_rows.add_child(row)
-		if focus_target == null or i + 1 == highlight_rank:
+		if focus_target == null or rank == highlight_rank:
 			focus_target = row
 	focus_target.grab_focus.call_deferred()
 	if highlight_rank > 0:
-		# Bring a freshly placed run into view.
-		await get_tree().process_frame
-		if is_instance_valid(focus_target):
-			%Scroll.ensure_control_visible(focus_target)
+		_scroll_into_view(focus_target)
+
+
+func _scroll_into_view(target: Control) -> void:
+	# Bring a freshly placed run into view once the rows have their size.
+	await get_tree().process_frame
+	if is_instance_valid(target):
+		%Scroll.ensure_control_visible(target)
 
 
 func _header() -> Control:
@@ -104,7 +282,9 @@ func _build_row(rank: int, entry: Dictionary, highlight: bool) -> Button:
 func _show_details(rank: int, entry: Dictionary) -> void:
 	_detail_open = true
 	%Title.text = "#%d  %s" % [rank, entry.get("name", "Anonymous Nut")]
+	%Tabs.visible = false
 	%Hint.visible = false
+	_set_status("", STATUS_INFO)
 	Ui.clear_children(_rows)
 	_rows.add_child(RunSummary.build(entry))
 	%BackButton.grab_focus.call_deferred()

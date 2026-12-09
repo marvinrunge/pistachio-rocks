@@ -26,7 +26,7 @@ Rain Dancer spawns a healing fountain, Rock Breaker charges a Seismic Slam for y
 
 const ABOUT_TEXT := """[b]Pistachio[/b] — a small arcade game about a nut that has to survive a year of falling rocks, storms, heat waves and blizzards. Made with Godot 4.
 
-Scores are stored locally on your device. New nuts are unlocked by playing: each one has its own challenge, shown on its card.
+Scores are saved on your device. If you allow it on the game-over screen, your run (name, nut, score and run stats) is also posted to the world leaderboard. New nuts are unlocked by playing: each one has its own challenge, shown on its card.
 
 The nut artwork is hand-drawn as SVG. The UI font is Fredoka (SIL Open Font License)."""
 
@@ -136,7 +136,9 @@ func _on_start_action(id: String) -> void:
 
 
 func _start_run() -> void:
-	_game.start_run(SaveData.get_selected_character())
+	var character := SaveData.get_selected_character()
+	_game.start_run(character)
+	Leaderboard.begin_run(character)
 	_hud.reset()
 	_set_screen(Screen.PLAYING)
 
@@ -198,5 +200,8 @@ func _on_name_submitted(player_name: String) -> void:
 	entry["name"] = player_name
 	entry["date"] = Time.get_datetime_string_from_system(true)
 	_last_rank = SaveData.add_high_score(entry)
-	_high_scores_screen.present(_last_rank)
+	var posting := Leaderboard.is_enabled() and SaveData.get_post_online()
+	_high_scores_screen.present_after_run(_last_rank, posting)
 	_set_screen(Screen.HIGH_SCORES)
+	if posting:
+		Leaderboard.post_run(_last_stats, player_name)

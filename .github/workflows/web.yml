@@ -152,7 +152,7 @@ jobs:
             sleep 1
           done
           NODE_PATH="$RUNNER_TEMP/playwright/node_modules" \
-            node godot/platform/web/boot_check.cjs http://127.0.0.1:8060/index.html "$RUNNER_TEMP/boot-check"
+            node godot/platform/web/boot_check.cjs "http://127.0.0.1:8060/index.html?leaderboard=off" "$RUNNER_TEMP/boot-check"
 
       - name: Upload the screenshots
         if: always()
