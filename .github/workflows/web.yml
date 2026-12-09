@@ -277,7 +277,7 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          archive="$RUNNER_TEMP/Pistachio-web-$TAG.zip"
+          archive="$RUNNER_TEMP/Pistachio-$TAG-web.zip"
           (cd "$RUNNER_TEMP/web" && zip -q -r -9 "$archive" .)
           unzip -l "$archive"
           echo "archive=$archive" >> "$GITHUB_OUTPUT"

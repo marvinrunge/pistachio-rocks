@@ -10,8 +10,8 @@ config_version=5
 
 [application]
 
-config/name="Pistachio (Godot)"
-config/description="A survival arcade game where a little nut tries to outlast the seasons. Godot rework of the original web version."
+config/name="Pistachio"
+config/description="A survival arcade game where a little nut tries to outlast the seasons."
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://icon.svg"
