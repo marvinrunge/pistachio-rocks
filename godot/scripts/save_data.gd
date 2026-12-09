@@ -1,9 +1,8 @@
 extends Node
 ## Local persistence for high scores, settings and the chosen character.
 ##
-## The web version keeps this in `localStorage` (plus an online leaderboard).
-## The Godot build stores everything in `user://savegame.cfg`, so a run can be
-## played completely offline.
+## Everything is stored in `user://savegame.cfg`, so the game can be played
+## completely offline.
 
 const SAVE_PATH := "user://savegame.cfg"
 const MAX_SCORES := 20
@@ -141,7 +140,7 @@ func set_muted(value: bool) -> void:
 	_save()
 
 
-## High score entries are dictionaries with the same fields the web build uses.
+## High score entries are dictionaries (name, score, character, month, ...).
 func get_high_scores() -> Array:
 	var scores: Array = _config.get_value("scores", Consts.GAME_VERSION, [])
 	return scores.duplicate(true)

@@ -24,11 +24,9 @@ Every nut has its own base values for shell, speed and water healing, plus perks
 [b][color=#a3e635]Achievements[/color][/b]
 Rain Dancer spawns a healing fountain, Rock Breaker charges a Seismic Slam for your next landing and Escape The Reaper grows an extra shell layer."""
 
-const ABOUT_TEXT := """[b]Pistachio[/b] — a Godot 4 rework of the browser game in this repository.
+const ABOUT_TEXT := """[b]Pistachio[/b] — a small arcade game about a nut that has to survive a year of falling rocks, storms, heat waves and blizzards. Made with Godot 4.
 
-The web build (React + Canvas) lives in the repository root; this folder is a stand-alone Godot project that reimplements the same gameplay, characters, skills, weather events and achievements in GDScript.
-
-Scores in this build are stored locally on your device instead of an online leaderboard. New nuts are unlocked by playing: each one has its own challenge, shown on its card.
+Scores are stored locally on your device. New nuts are unlocked by playing: each one has its own challenge, shown on its card.
 
 The nut artwork is hand-drawn as SVG. The UI font is Fredoka (SIL Open Font License)."""
 

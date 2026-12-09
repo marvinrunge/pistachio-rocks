@@ -1,8 +1,7 @@
 extends Node2D
 ## Gameplay orchestration: pacing, spawning, collisions, events and rewards.
 ##
-## This is the Godot port of `hooks/useGameLogic.ts` and the systems it pulls
-## together. The scene is inert until [method start_run] is called.
+## The scene is inert until [method start_run] is called.
 
 const ElementScript := preload("res://scripts/element.gd")
 const ParticleScript := preload("res://scripts/particle_field.gd")
@@ -113,7 +112,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_handle_drag(event)
 
 
-## Touch controls mirror the web build: hold a screen half to walk that way and
+## Touch controls: hold a screen half to walk that way and
 ## swipe up to jump. A swipe made in mid-air is kept until the nut lands.
 func _handle_touch(event: InputEventScreenTouch) -> void:
 	if event.pressed:
@@ -213,7 +212,7 @@ func apply_skill(skill: Dictionary) -> void:
 	acquired_skills.append(skill)
 	match skill["id"]:
 		"shellFortification":
-			# Raises the cap only, like the web build; the shell is not refilled.
+			# Raises the cap only; the shell is not refilled.
 			stats.add_bonus("health", Skills.FORTIFICATION_BONUS)
 			max_health = stats.value("health")
 			player.max_health = max_health

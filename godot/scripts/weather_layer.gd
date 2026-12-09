@@ -3,8 +3,7 @@ extends Node2D
 
 const WARNING_DURATION := 1.2
 const STRIKE_VISIBLE := 0.12
-## The web build starts patches at 3 s but ages them twice per frame, so they
-## really burn for 1.5 s. The port uses the effective duration.
+## How long a burning patch stays on the ground, in seconds.
 const PATCH_LIFESPAN := 1.5
 const EMBER_INTERVAL := 0.06
 const MAX_EMBERS := 6

@@ -1,8 +1,8 @@
 ## Skill pools offered at the end of every month.
 ##
-## Based on `game/skills.ts` from the web version. `icon` names an SVG in
-## `res://assets/icons/`. Unlike the web build, the stat skills add a
-## percentage of the nut's own base value (see `NutStats`).
+## `icon` names an SVG in `res://assets/icons/`. The stat skills add a
+## percentage of the nut's own base value (see `NutStats`), so the differences
+## between the nuts last for the whole run.
 class_name Skills
 extends RefCounted
 

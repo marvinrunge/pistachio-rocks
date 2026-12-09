@@ -2,7 +2,7 @@ extends Node2D
 ## The playable nut: physics, shell state and rendering.
 ##
 ## `position` is the top-left corner of the shelled hitbox, so the naked body can
-## be aligned inside it exactly like the web version does.
+## be aligned inside it exactly.
 
 const SHELL_MAX_OPEN_ANGLE := 20.0
 const SHELL_REFORM_DURATION := 0.5
@@ -194,7 +194,7 @@ func break_shell() -> bool:
 
 
 ## Removes whatever shell is left in one go (lightning, fire). The reinforced
-## shell reward is kept for later, matching the web build.
+## shell reward is kept for later.
 func strip_shell() -> void:
 	health = 0.0
 	if is_naked:

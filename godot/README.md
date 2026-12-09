@@ -1,12 +1,13 @@
-# Pistachio — Godot 4 rework
+# Pistachio — Godot project
 
-A stand-alone [Godot 4](https://godotengine.org/) port of the Pistachio survival
-arcade game that lives in the repository root. It reimplements the same gameplay in
-GDScript instead of React + Canvas, and needs nothing from the web project.
+The Pistachio game, written in GDScript for [Godot 4](https://godotengine.org/).
+It started as a port of an earlier React + Canvas browser version, which has since
+been retired; this project is now the only version of the game.
 
 ## Running
 
-Requires Godot **4.3** or newer (standard build, no C#/.NET).
+Requires Godot **4.7.2** (standard build, no C#/.NET). CI uses the same version, see
+`GODOT_VERSION` in the workflows.
 
 ```bash
 godot --path .          # from this folder
@@ -25,7 +26,7 @@ Or import `project.godot` from the Godot project manager and press <kbd>F5</kbd>
 | Full screen | `F` or `F11` | |
 
 On touch screens, hold the left or right half of the screen to move and swipe up to
-jump, just like the web version. A jump pressed shortly before landing is buffered.
+jump. A jump pressed shortly before landing is buffered.
 The game pauses itself when the window loses focus; the pause menu can also end the
 run early and still record the score.
 
@@ -53,9 +54,9 @@ stored high scores once.
 The percentages multiply the base values: 20 shell HP, a top speed of 160 and 2 HP
 per water drop. Everything lives in `scripts/characters.gd`.
 
-Pistachio, walnut and chestnut are the hand-drawn originals shared with the web
-build. Almond, hazelnut, peanut, acorn and coconut were added for this build in the
-same format, and the web version does not have them. Every nut consists of three SVGs with an identical canvas:
+Pistachio, walnut and chestnut are the hand-drawn originals. Almond, hazelnut,
+peanut, acorn and coconut were drawn later in the same format. Every nut consists
+of three SVGs with an identical canvas:
 `<id>-seed.svg`, `<id>-shell-left.svg` and `<id>-shell-right.svg`. The halves are
 drawn on top of the seed and swing open around the bottom centre. The art keeps
 its aspect ratio; `width_scale` and `height_scale` only change the hitbox
@@ -73,8 +74,8 @@ The gap between strong and weak nuts therefore stays the same for the whole run:
 | Water Affinity | +50 % of base water healing | +1 | +1 | +1 |
 | Photosynthesis | 5 % of max shell HP per second standing still | 1 HP/s | 1.5 HP/s | 0.7 HP/s |
 
-Soothing Rains, Stone Shell, Phoenix Kernel and Golden Touch work as in the web
-version. The level-up cards show the exact numbers for the nut you are playing.
+Soothing Rains, Stone Shell, Phoenix Kernel and Golden Touch add fixed amounts.
+The level-up cards show the exact numbers for the nut you are playing.
 
 ## Layout
 
@@ -85,11 +86,11 @@ fonts/         Fredoka (SIL Open Font License, see fonts/OFL.txt)
 theme/         main_theme.tres: the project-wide UI theme
 scenes/        Scene files (game world, HUD and the UI screens)
 scripts/       Gameplay logic
-  consts.gd              Tuning values (mirrors ../constants.ts)
+  consts.gd              Tuning values
   characters.gd          Playable nuts: base values, perks, unlock challenges
   nut_stats.gd           Shell, speed and healing of a run, with skill bonuses
   unlocks.gd             Unlock requirement helpers
-  skills.gd              Level-up skill pools (mirrors ../game/skills.ts)
+  skills.gd              Level-up skill pools
   achievements.gd        In-run achievements and their rewards
   game.gd                Run orchestration: spawning, collisions, seasons, events
   player.gd              Physics and character rendering
@@ -122,21 +123,6 @@ that every season and weather event runs at least once. Invariants are
 checked on every frame, and the process exits with a non-zero code if one fails.
 Your local save file is restored afterwards. CI runs the test before exporting and
 also fails on any `SCRIPT ERROR` in the log.
-
-## Differences from the web build
-
-- High scores are saved locally to `user://savegame.cfg`; there is no online
-  leaderboard, so the game works entirely offline.
-- Sound effects are synthesised into `AudioStreamWAV` buffers instead of using the
-  Web Audio API. Each sound is rendered once, spread over the first frames.
-- Five extra nuts (almond, hazelnut, peanut, acorn, coconut). The chestnut has a
-  perk of its own, and nuts are unlocked by playing.
-- Skills scale with the nut's base values instead of adding fixed amounts.
-- A pause menu, auto-pause on focus loss, full screen toggle and complete
-  keyboard / gamepad navigation in the menus.
-
-Everything else follows the same formulas as the web version: achievements,
-seasons, weather events and the difficulty curve.
 
 ## Exporting
 

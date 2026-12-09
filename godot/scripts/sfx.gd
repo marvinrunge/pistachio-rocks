@@ -1,8 +1,7 @@
 extends Node
 ## Procedural sound effects.
 ##
-## The web version synthesises every sound with the Web Audio API. This autoload
-## does the same thing in Godot: short PCM buffers are rendered in the
+## Every sound is synthesised: short PCM buffers are rendered in the
 ## background right after startup (one per frame), cached as [AudioStreamWAV]
 ## resources and played through a small voice pool.
 

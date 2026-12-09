@@ -1,6 +1,6 @@
 ## Playable characters: their base stats, perks and how they are unlocked.
 ##
-## Pistachio, walnut and chestnut are the hand-drawn nuts of the web version.
+## Pistachio, walnut and chestnut are the original hand-drawn nuts.
 ## Every character is drawn from three SVGs in `res://assets/` that share one
 ## canvas: `<id>-seed.svg`, `<id>-shell-left.svg` and `<id>-shell-right.svg`.
 ##

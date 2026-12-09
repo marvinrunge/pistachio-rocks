@@ -1,7 +1,6 @@
 ## Shared tuning values for the game.
 ##
-## Mirrors `constants.ts` from the web version so both builds stay balanced
-## identically. All speeds are expressed in pixels per second.
+## All speeds are expressed in pixels per second.
 class_name Consts
 extends RefCounted
 

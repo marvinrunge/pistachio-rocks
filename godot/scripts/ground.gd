@@ -1,5 +1,5 @@
 extends Node2D
-## The ground in two layers, both ported from `game/drawing.ts`.
+## The ground in two layers.
 ##
 ## `layer = BASE` draws the soil gradient, snow cover and blizzard drifts behind
 ## the player. `layer = DECOR` draws grass blades, spring flowers and autumn
@@ -15,8 +15,8 @@ const FLOWER_COLORS := [
 	Color8(244, 114, 182), Color8(96, 165, 250), Color8(255, 255, 255),
 ]
 const LEAF_COLORS := [Color8(217, 119, 6), Color8(245, 158, 11), Color8(180, 83, 9)]
-## Grass blades per pixel of width (the web build uses 6; 3 looks the same at
-## this size and halves the vertex count).
+## Grass blades per pixel of width (3 looks dense enough at this size and keeps
+## the vertex count low).
 const GRASS_DENSITY := 3.0
 
 @export var layer := Layer.BASE
@@ -129,7 +129,7 @@ func _draw_ellipse(center: Vector2, radius: Vector2, color: Color) -> void:
 	draw_colored_polygon(points, color)
 
 
-## Deterministic pseudo random numbers, as in the web build, so the meadow
+## Deterministic pseudo random numbers, so the meadow
 ## looks the same every time a season comes around.
 func _rand(seed_value: float) -> float:
 	var x := sin(seed_value) * 10000.0

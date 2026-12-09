@@ -1,7 +1,7 @@
 ## In-run achievements and the rewards they grant.
 ##
-## Mirrors `hooks/useAchievementSystem.ts`: every completion grants a one-off
-## reward and raises the bar for the next level.
+## Every completion grants a one-off reward and raises the bar for the next
+## level.
 class_name Achievements
 extends RefCounted
 

@@ -1,8 +1,8 @@
 extends Node2D
 ## Sky, sun or moon, distant hills and clouds.
 ##
-## Colours follow the season and the currently running weather event, mirroring
-## `game/drawing.ts`. The ground itself is drawn by `ground.gd`.
+## Colours follow the season and the currently running weather event. The
+## ground itself is drawn by `ground.gd`.
 
 const CLOUD_SPACING := 250.0
 const STAR_COUNT := 60
