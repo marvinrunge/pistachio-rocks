@@ -42,9 +42,15 @@ everywhere:
 - **Same warning time.** The world is 700 px tall on every screen and anchored at
   the top. Rocks appear at the top edge and fall the same 580 px (the speeds were
   balanced for a 520 px sky and are scaled so a rock takes just as long). A phone held
-  upright shows more ground below the field, never more sky; in the browser it
-  suggests turning the phone sideways (`scripts/ui/rotate_hint.gd`). The apps are
-  locked to landscape.
+  upright shows more ground below the field, never more sky. The HUD moves onto that
+  ground, so the whole sky stays clear, and in the browser a note suggests turning the
+  phone sideways (`scripts/ui/rotate_hint.gd`). The apps are locked to landscape.
+- **Same view of the sky.** The HUD is compact. In landscape it is a status bar along
+  the top plus the achievement badges on the lawn, where nothing falls. The calendar is
+  one season icon that fills up over the season's three months, with a pip per month
+  and the year in a bubble (`scripts/ui/season_gauge.gd`). Each achievement is a round
+  badge whose ring fills towards the next level, with the level in a bubble
+  (`scripts/ui/achievement_badge.gd`).
 - **Same density.** Spawn rates, caps included, are tuned for 800 px and multiplied by
   `width / 800` (`game.gd`, `spawn_rates`). Every 800 px of a wide field is exactly as
   busy as the classic window. Lightning scales the same way.
@@ -134,7 +140,7 @@ scripts/       Gameplay logic
   particle_field.gd      Debris, dust, leaves, embers, snow and sparks
   floating_text_layer.gd Damage, heal and score popups
   main.gd                Screen state machine
-  hud.gd                 In-game HUD
+  hud.gd                 In-game HUD (status bar, season gauge, badges, upright dock)
   sfx.gd                 Procedural sound synthesis (autoload)
   save_data.gd           Local settings and high scores (autoload)
   leaderboard.gd         World leaderboard client (autoload, see below)
@@ -174,7 +180,9 @@ The fairness test checks the points of *Fair on every screen* in the classic win
 - each 800 px stretch gets as many rocks and drops per second as the classic window
   (quiet months, the late-game cap and events);
 - a slam in the middle and at either wall smashes the same rocks;
-- the turn-sideways note sits below the field.
+- the HUD keeps to its strip at the top and the lawn, and moves below the field
+  on the upright phone;
+- the turn-sideways note sits below the field and the HUD.
 
 It then starts itself again with `--fixed-fps` 30, 60 and 144 and plays the same
 seeded, scripted run of seven months. Every result has to match to the bit.

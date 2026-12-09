@@ -46,6 +46,7 @@ const SLAM_ROCKS := 20
 
 var _game: Node2D
 var _hint: RotateHint
+var _hud: Hud
 var _failures := PackedStringArray()
 var _checks := 0
 ## Per [month, event]: rocks and drops per second on the classic field.
@@ -67,6 +68,8 @@ func _run() -> void:
 	_hint = RotateHint.new()
 	_hint.force_touch = true
 	root.add_child(_hint)
+	_hud = load("res://scenes/ui/hud.tscn").instantiate()
+	root.add_child(_hud)
 	await process_frame
 	for window in WINDOWS:
 		root.size = window
@@ -74,6 +77,9 @@ func _run() -> void:
 		await process_frame
 		var label := "%dx%d" % [window.x, window.y]
 		_check_field(window, label)
+		_hud.refresh(_game)
+		await process_frame
+		_check_hud(window, label)
 		_check_hint(window, label)
 		_check_spawns(label)
 		_check_slam(label)
@@ -105,13 +111,35 @@ func _check_field(window: Vector2i, label: String) -> void:
 	_expect(_game.get_viewport_rect().size.y >= Consts.GAME_HEIGHT - 0.5, "%s: the whole ground is visible" % label)
 
 
+## The HUD covers no more of the sky on one screen than on another: the
+## status bar takes the same strip at the top and the badges sit on the lawn,
+## where nothing falls. With room below the field, all of it moves there.
+func _check_hud(window: Vector2i, label: String) -> void:
+	var view := _game.get_viewport_rect().size
+	var bar: Rect2 = _hud.get_node("Root/Top").get_global_rect()
+	var badges: Rect2 = _hud.get_node("%Badges").get_global_rect()
+	_expect(_hud.get_node("%Badges").get_child_count() == 3, "%s: one badge per achievement" % label)
+	_expect(badges.end.y <= view.y and badges.end.x <= view.x, "%s: the badges are on screen (%s)" % [label, badges])
+	var upright := window.y > window.x
+	_expect(_hud.is_docked() == upright, "%s: the HUD is %s" % [label, "below the field" if upright else "on the field"])
+	if _hud.is_docked():
+		_expect(bar.position.y >= Consts.GAME_HEIGHT, "%s: the status bar is below the field (%s)" % [label, bar])
+		_expect(badges.position.y >= bar.end.y, "%s: the badges are below the status bar" % label)
+		_expect(badges.end.y <= Consts.GAME_HEIGHT + Hud.DOCK_HEIGHT, "%s: the dock is %.0f px tall" % [label, Hud.DOCK_HEIGHT])
+	else:
+		_expect(is_equal_approx(bar.position.y, Hud.MARGIN) and bar.end.y <= Hud.MARGIN + Hud.BAR_HEIGHT + 0.5,
+			"%s: the status bar keeps to its strip at the top (%s)" % [label, bar])
+		_expect(badges.position.y >= Consts.GROUND_Y, "%s: the badges sit on the lawn (%s)" % [label, badges])
+
+
 func _check_hint(window: Vector2i, label: String) -> void:
 	var upright := window.y > window.x
 	_expect(_hint.is_shown() == upright, "%s: the turn-sideways note is %s" % [label, "shown" if upright else "hidden"])
 	if upright:
 		var rect := _hint.panel_rect()
-		_expect(rect.position.y >= Consts.GAME_HEIGHT and rect.end.y <= _game.get_viewport_rect().size.y,
-			"%s: the note sits on the ground below the field (%s)" % [label, rect])
+		var below := Consts.GAME_HEIGHT + Hud.dock_height(Vector2(window))
+		_expect(rect.position.y >= below and rect.end.y <= _game.get_viewport_rect().size.y,
+			"%s: the note sits on the ground below the field and the HUD (%s)" % [label, rect])
 	_expect(not RotateHint.applies(Vector2(800, 1731), false), "the note is only for touch screens in the browser")
 
 

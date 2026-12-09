@@ -2,11 +2,11 @@ class_name RotateHint
 extends CanvasLayer
 ## A note for phones held upright in the browser: turned sideways, the play
 ## field fills the screen. Upright, the field keeps its size at the top and the
-## rest of the screen is ground, so nobody sees rocks coming earlier; the note
-## sits on that ground, just below the field, and never blocks anything. The
-## apps are locked to landscape and never show it.
+## rest of the screen is ground, so nobody sees rocks coming earlier; the HUD
+## moves onto that ground (see `hud.gd`) and the note sits below it, never
+## blocking anything. The apps are locked to landscape and never show it.
 
-## Only shown when the ground below the field leaves this much room for it.
+## Only shown when the ground below the field and the HUD leaves this much room.
 const MIN_ROOM := 120.0
 const MARGIN := 24.0
 
@@ -38,7 +38,12 @@ func _ready() -> void:
 ## True when a touch screen in the browser shows the game upright with enough
 ## ground below the field for the note.
 static func applies(visible_size: Vector2, touch_web: bool) -> bool:
-	return touch_web and visible_size.y > visible_size.x and visible_size.y - Consts.GAME_HEIGHT >= MIN_ROOM
+	return touch_web and visible_size.y > visible_size.x and visible_size.y - top(visible_size) >= MIN_ROOM
+
+
+## Where the note starts: below the field and, when it is docked there, the HUD.
+static func top(visible_size: Vector2) -> float:
+	return Consts.GAME_HEIGHT + Hud.dock_height(visible_size) + MARGIN
 
 
 func refresh() -> void:
@@ -50,7 +55,7 @@ func refresh() -> void:
 	_panel.reset_size()
 	var panel_size := _panel.get_combined_minimum_size()
 	_panel.size = panel_size
-	_panel.position = Vector2((size.x - panel_size.x) * 0.5, Consts.GAME_HEIGHT + MARGIN)
+	_panel.position = Vector2((size.x - panel_size.x) * 0.5, top(size))
 
 
 func is_shown() -> bool:

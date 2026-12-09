@@ -59,6 +59,7 @@ func _run() -> void:
 	await _check_menus()
 	await _check_unlocks()
 	_check_stat_math()
+	await _check_hud()
 	await _check_leaderboard_offline()
 	for character in Characters.LIST:
 		await _play_character(character["id"])
@@ -195,6 +196,39 @@ func _check_stat_math() -> void:
 	var coconut := Characters.get_by_id("coconut")
 	_expect(Characters.shelled_size(coconut).is_equal_approx(Vector2(50, 60)), "the coconut is a bigger target")
 	_expect(not Skills.describe(Skills.get_by_id("shellFortification"), walnut).is_empty(), "skills describe their effect")
+
+
+# --- HUD ---------------------------------------------------------------------
+
+
+func _check_hud() -> void:
+	_expect(is_zero_approx(SeasonGauge.season_fill(1, 0.0)), "the season icon starts empty")
+	_expect(is_equal_approx(SeasonGauge.season_fill(5, 15.0), 0.5), "halfway through a season the icon is half full")
+	_expect(is_equal_approx(SeasonGauge.season_fill(6, Consts.MONTH_DURATION), 1.0), "the season icon is full at its end")
+	_expect(is_zero_approx(SeasonGauge.season_fill(7, 0.0)), "the next season starts empty")
+
+	_main._on_start_action("PlayButton")
+	await _frames_pass(2)
+	var hud: Hud = _main.get_node("Hud")
+	_game.month_counter = 5
+	_game.time_in_month = 15.0
+	_game.current_event = "storm"
+	for i in Consts.ROCK_BREAKER_TARGET / 2:
+		_game.achievements.add_progress("rockBreaker")
+	for i in Consts.RAIN_DANCER_TARGET:
+		_game.achievements.add_progress("rainDancer")
+	hud.refresh(_game)
+	var gauge: SeasonGauge = hud.get_node("%SeasonGauge")
+	_expect(gauge.season() == "summer" and is_equal_approx(gauge.fill(), 0.5), "the HUD shows the season and its progress")
+	_expect(hud.get_node("%EventIcon").visible, "the HUD shows the running event")
+	_expect(is_equal_approx(hud.badge("rockBreaker").ratio(), 0.5), "a badge ring shows the way to the next level")
+	_expect(hud.badge("rainDancer").reached() == 1 and is_zero_approx(hud.badge("rainDancer").ratio()),
+		"a completed badge shows its level and starts its ring again")
+	_expect(hud.badge("shellEvader").reached() == 0, "a badge shows no level before it is reached")
+	# Leave without finishing the run, so nothing is recorded.
+	_main._show_start()
+	await _frames_pass(2)
+	_expect(_screen() == _main.Screen.START and not _game.running, "back to the start screen after the HUD check")
 
 
 # --- Character runs ----------------------------------------------------------

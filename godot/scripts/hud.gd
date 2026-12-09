@@ -1,33 +1,41 @@
+class_name Hud
 extends CanvasLayer
 ## In-game heads-up display.
+##
+## Kept small so the sky stays clear: the status bar runs along the top and the
+## achievement badges sit on the lawn at the bottom left, where nothing falls.
+## A screen held upright with room below the play field gets the whole HUD
+## there instead (the dock), leaving all of the sky to the game.
 
 signal pause_pressed
 
 const TOAST_LIFESPAN := 3.0
 const HEALTH_COLORS := [Color8(239, 68, 68), Color8(250, 204, 21), Color8(74, 222, 128)]
+const MARGIN := 10.0
+## Height of the status bar, the row of status chips included.
+const BAR_HEIGHT := 80.0
+const BADGE_GAP := 10.0
+## Room the dock takes below the play field.
+const DOCK_HEIGHT := MARGIN + BAR_HEIGHT + BADGE_GAP + AchievementBadge.SIZE + MARGIN
 
 @onready var _health_bar: ProgressBar = %HealthBar
 @onready var _health_label: Label = %HealthLabel
 @onready var _status: HBoxContainer = %Status
-@onready var _season_icon: TextureRect = %SeasonIcon
-@onready var _date_label: Label = %DateLabel
-@onready var _month_bar: ProgressBar = %MonthBar
-@onready var _event_row: HBoxContainer = %EventRow
+@onready var _top: HBoxContainer = $Root/Top
+@onready var _season_gauge: SeasonGauge = %SeasonGauge
 @onready var _event_icon: TextureRect = %EventIcon
-@onready var _event_label: Label = %EventLabel
 @onready var _score_label: Label = %ScoreLabel
 @onready var _rocks_label: Label = %RocksLabel
 @onready var _warning: PanelContainer = %Warning
 @onready var _warning_icon: TextureRect = %WarningIcon
 @onready var _warning_label: Label = %WarningLabel
 @onready var _toasts: VBoxContainer = %Toasts
-@onready var _achievement_rows: VBoxContainer = %Rows
+@onready var _badges: HBoxContainer = %Badges
 
 var _health_fill: StyleBoxFlat
 var _chips: Dictionary = {}
-var _achievement_widgets: Dictionary = {}
+var _badge_by_id: Dictionary = {}
 var _time := 0.0
-var _season := ""
 var _event := ""
 var _warning_event := ""
 
@@ -35,15 +43,40 @@ var _warning_event := ""
 func _ready() -> void:
 	_health_fill = _health_bar.get_theme_stylebox("fill").duplicate()
 	_health_bar.add_theme_stylebox_override("fill", _health_fill)
-	var month_fill: StyleBoxFlat = _month_bar.get_theme_stylebox("fill").duplicate()
-	month_fill.bg_color = Color8(250, 204, 21)
-	_month_bar.add_theme_stylebox_override("fill", month_fill)
 	%PauseButton.pressed.connect(func(): pause_pressed.emit())
 	for chip in [["lives", "flame"], ["block", "stone"], ["armour", "shell"], ["slam", "burst"], ["shell", "shield_plus"]]:
 		var widget := Ui.icon_label(chip[1], "", 15)
 		widget.visible = false
 		_status.add_child(widget)
 		_chips[chip[0]] = widget
+	get_viewport().size_changed.connect(_layout)
+	_layout()
+
+
+## True when the screen leaves room for the whole HUD below the play field.
+static func docked(visible_size: Vector2) -> bool:
+	return visible_size.y - Consts.GAME_HEIGHT >= DOCK_HEIGHT
+
+
+## Room the HUD takes below the play field on a screen of this size.
+static func dock_height(visible_size: Vector2) -> float:
+	return DOCK_HEIGHT if docked(visible_size) else 0.0
+
+
+func is_docked() -> bool:
+	return docked(get_viewport().get_visible_rect().size)
+
+
+func _layout() -> void:
+	var view := get_viewport().get_visible_rect().size
+	var top := MARGIN
+	var badges_y := view.y - MARGIN - AchievementBadge.SIZE
+	if docked(view):
+		top = Consts.GAME_HEIGHT + MARGIN
+		badges_y = top + BAR_HEIGHT + BADGE_GAP
+	_top.offset_top = top
+	_top.offset_bottom = top + BAR_HEIGHT
+	_badges.position = Vector2(MARGIN, badges_y)
 
 
 func _process(delta: float) -> void:
@@ -57,9 +90,8 @@ func _process(delta: float) -> void:
 ## Clears leftover toasts from the previous run.
 func reset() -> void:
 	Ui.clear_children(_toasts)
-	Ui.clear_children(_achievement_rows)
-	_achievement_widgets.clear()
-	_season = ""
+	Ui.clear_children(_badges)
+	_badge_by_id.clear()
 	_event = "-"
 	_warning_event = ""
 
@@ -88,20 +120,12 @@ func refresh(game: Node) -> void:
 	_set_chip("shell", game.player.has_reinforced_shell, "EXTRA SHELL")
 	_status.visible = _status.get_children().any(func(chip): return chip.visible)
 
-	var year: int = Consts.year_for_month(game.month_counter)
-	var month_in_year: int = ((game.month_counter - 1) % 12) + 1
-	_date_label.text = "Year %d · Month %d · %s" % [year, month_in_year, game.season.capitalize()]
-	if _season != game.season:
-		_season = game.season
-		_season_icon.texture = Ui.icon("season_%s" % _season)
-	_month_bar.value = game.time_in_month / Consts.MONTH_DURATION * 100.0
-
+	_season_gauge.set_state(game.month_counter, game.time_in_month)
 	if _event != game.current_event:
 		_event = game.current_event
-		_event_row.visible = _event != ""
+		_event_icon.visible = _event != ""
 		if _event != "":
 			_event_icon.texture = Ui.icon("event_%s" % _event)
-			_event_label.text = game.event_display_name().to_upper()
 
 	_score_label.text = "%d" % int(game.score)
 	_rocks_label.text = "%d smashed" % game.rocks_destroyed
@@ -146,37 +170,13 @@ func _set_chip(key: String, shown: bool, text: String) -> void:
 func _refresh_achievements(entries: Array) -> void:
 	for entry in entries:
 		var id: String = entry["id"]
-		if not _achievement_widgets.has(id):
-			_achievement_widgets[id] = _build_achievement_row(entry)
-		var widgets: Dictionary = _achievement_widgets[id]
-		widgets["bar"].max_value = entry["target"]
-		widgets["bar"].value = entry["progress"]
-		widgets["count"].text = "%d/%d" % [entry["progress"], entry["target"]]
-		widgets["level"].text = "Lv %d" % entry["level"]
+		if not _badge_by_id.has(id):
+			var badge := AchievementBadge.new()
+			badge.setup(entry)
+			_badges.add_child(badge)
+			_badge_by_id[id] = badge
+		_badge_by_id[id].set_progress(entry["progress"], entry["target"], entry["level"])
 
 
-func _build_achievement_row(entry: Dictionary) -> Dictionary:
-	var row := HBoxContainer.new()
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_theme_constant_override("separation", 6)
-	row.add_child(Ui.icon_rect(entry["icon"], 20))
-	var title := Ui.label(entry["title"], 13, Color(1, 1, 1, 0.85))
-	title.custom_minimum_size = Vector2(122, 0)
-	row.add_child(title)
-	var bar := ProgressBar.new()
-	bar.show_percentage = false
-	bar.custom_minimum_size = Vector2(54, 8)
-	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var fill: StyleBoxFlat = bar.get_theme_stylebox("fill").duplicate()
-	fill.bg_color = Color8(250, 204, 21)
-	fill.border_width_bottom = 0
-	bar.add_theme_stylebox_override("fill", fill)
-	row.add_child(bar)
-	var count := Ui.label("", 12, Color(1, 1, 1, 0.7))
-	count.custom_minimum_size = Vector2(36, 0)
-	row.add_child(count)
-	var level := Ui.label("", 12, Color8(250, 204, 21))
-	row.add_child(level)
-	_achievement_rows.add_child(row)
-	return {"bar": bar, "count": count, "level": level}
+func badge(id: String) -> AchievementBadge:
+	return _badge_by_id.get(id)

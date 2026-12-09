@@ -1,10 +1,11 @@
-[gd_scene load_steps=6 format=3 uid="uid://bp1st4chi0hud"]
+[gd_scene load_steps=7 format=3 uid="uid://bp1st4chi0hud"]
 
 [ext_resource type="Script" path="res://scripts/hud.gd" id="1_hud"]
 [ext_resource type="Texture2D" path="res://assets/icons/shell.svg" id="2_shell"]
 [ext_resource type="Texture2D" path="res://assets/icons/star.svg" id="3_star"]
 [ext_resource type="Texture2D" path="res://assets/icons/rock.svg" id="4_rock"]
 [ext_resource type="Texture2D" path="res://assets/icons/pause.svg" id="5_pause"]
+[ext_resource type="Script" path="res://scripts/ui/season_gauge.gd" id="6_gauge"]
 
 [node name="Hud" type="CanvasLayer"]
 script = ExtResource("1_hud")
@@ -87,67 +88,37 @@ layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 10
 
-[node name="Center" type="PanelContainer" parent="Root/Top"]
+[node name="Calendar" type="PanelContainer" parent="Root/Top"]
 layout_mode = 2
-size_flags_horizontal = 3
 size_flags_vertical = 0
 mouse_filter = 2
 theme_type_variation = &"HudPanel"
 
-[node name="Column" type="VBoxContainer" parent="Root/Top/Center"]
+[node name="Row" type="HBoxContainer" parent="Root/Top/Calendar"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 4
+theme_override_constants/separation = 8
 
-[node name="DateRow" type="HBoxContainer" parent="Root/Top/Center/Column"]
-layout_mode = 2
-mouse_filter = 2
-theme_override_constants/separation = 6
-alignment = 1
-
-[node name="SeasonIcon" type="TextureRect" parent="Root/Top/Center/Column/DateRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(24, 24)
-layout_mode = 2
-mouse_filter = 2
-expand_mode = 1
-stretch_mode = 5
-
-[node name="DateLabel" type="Label" parent="Root/Top/Center/Column/DateRow"]
+[node name="SeasonGauge" type="Control" parent="Root/Top/Calendar/Row"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "Year 1 · Month 1 · Spring"
-
-[node name="MonthBar" type="ProgressBar" parent="Root/Top/Center/Column"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 10)
-layout_mode = 2
 mouse_filter = 2
-step = 0.01
-show_percentage = false
+script = ExtResource("6_gauge")
 
-[node name="EventRow" type="HBoxContainer" parent="Root/Top/Center/Column"]
+[node name="EventIcon" type="TextureRect" parent="Root/Top/Calendar/Row"]
 unique_name_in_owner = true
 visible = false
+custom_minimum_size = Vector2(38, 38)
 layout_mode = 2
-mouse_filter = 2
-theme_override_constants/separation = 6
-alignment = 1
-
-[node name="EventIcon" type="TextureRect" parent="Root/Top/Center/Column/EventRow"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(22, 22)
-layout_mode = 2
+size_flags_vertical = 0
 mouse_filter = 2
 expand_mode = 1
 stretch_mode = 5
 
-[node name="EventLabel" type="Label" parent="Root/Top/Center/Column/EventRow"]
-unique_name_in_owner = true
+[node name="Spacer" type="Control" parent="Root/Top"]
 layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.55, 0.45, 1)
-theme_override_font_sizes/font_size = 16
-text = "STORM"
+size_flags_horizontal = 3
+mouse_filter = 2
 
 [node name="Right" type="PanelContainer" parent="Root/Top"]
 custom_minimum_size = Vector2(150, 0)
@@ -268,21 +239,12 @@ grow_horizontal = 2
 mouse_filter = 2
 theme_override_constants/separation = 6
 
-[node name="Achievements" type="PanelContainer" parent="Root"]
-layout_mode = 1
-anchors_preset = 2
-anchor_top = 1.0
-anchor_bottom = 1.0
-offset_left = 10.0
-offset_top = -104.0
-offset_right = 300.0
-offset_bottom = -10.0
-grow_vertical = 0
-mouse_filter = 2
-theme_type_variation = &"HudPanel"
-
-[node name="Rows" type="VBoxContainer" parent="Root/Achievements"]
+[node name="Badges" type="HBoxContainer" parent="Root"]
 unique_name_in_owner = true
-layout_mode = 2
+layout_mode = 0
+offset_left = 10.0
+offset_top = 634.0
+offset_right = 10.0
+offset_bottom = 690.0
 mouse_filter = 2
-theme_override_constants/separation = 4
+theme_override_constants/separation = 8
