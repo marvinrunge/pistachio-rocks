@@ -1,0 +1,306 @@
+name: Windows
+
+on:
+  push:
+    branches: [main]
+    # Path filters are not evaluated for tag pushes, so every v* tag builds.
+    tags: ['v*']
+    paths:
+      - 'godot/**'
+      - '.github/actions/**'
+      - '.github/workflows/windows.yml'
+  pull_request:
+    paths:
+      - 'godot/**'
+      - '.github/actions/**'
+      - '.github/workflows/windows.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # Never cancel a release build halfway.
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+jobs:
+  build:
+    name: Export for Windows
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Read the game version
+        id: version
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          game_version="$(sed -n 's/^const GAME_VERSION := "\([^"]*\)".*/\1/p' godot/scripts/consts.gd)"
+          if [ -z "$game_version" ]; then
+            echo "::error file=godot/scripts/consts.gd::GAME_VERSION not found."
+            exit 1
+          fi
+          # Windows versions have four 16-bit numbers: 0.4.0 -> 0.4.0.0. A
+          # suffix such as -beta.1 only appears in the README.
+          numeric="${game_version%%[!0-9.]*}"
+          numeric="${numeric%.}"
+          if ! [[ "$numeric" =~ ^[0-9]+(\.[0-9]+){0,3}$ ]]; then
+            echo "::error file=godot/scripts/consts.gd::GAME_VERSION \"$game_version\" must start with one to four numbers, such as 1.2.3."
+            exit 1
+          fi
+          IFS=. read -r -a parts <<< "$numeric"
+          windows_parts=()
+          for part in "${parts[@]}"; do
+            part="$((10#$part))"
+            if [ "$part" -gt 65535 ]; then
+              echo "::error file=godot/scripts/consts.gd::Version part $part is larger than 65535."
+              exit 1
+            fi
+            windows_parts+=("$part")
+          done
+          while [ "${#windows_parts[@]}" -lt 4 ]; do windows_parts+=(0); done
+          windows_version="$(IFS=.; echo "${windows_parts[*]}")"
+          if [ "$REF_TYPE" = tag ]; then
+            build="$game_version"
+            if [ "${REF_NAME#v}" != "$game_version" ]; then
+              echo "::warning file=godot/scripts/consts.gd::Tag $REF_NAME does not match GAME_VERSION $game_version; the executable reports $windows_version."
+            fi
+          else
+            build="$game_version (development build ${GITHUB_SHA::7})"
+          fi
+          {
+            echo "game=$game_version"
+            echo "windows=$windows_version"
+            echo "build=$build"
+          } >> "$GITHUB_OUTPUT"
+          echo "GAME_VERSION $game_version -> Windows file/product version $windows_version"
+
+      - name: Set up Godot
+        id: godot
+        uses: ./.github/actions/setup-godot
+        with:
+          # Release export only; the console wrapper is exported for debug builds only.
+          templates: windows_release_x86_64.exe
+
+      - name: Stamp the version into the export preset
+        env:
+          WINDOWS_VERSION: ${{ steps.version.outputs.windows }}
+        run: |
+          set -euo pipefail
+          presets=godot/export_presets.cfg
+          awk -v version="$WINDOWS_VERSION" '
+            /^\[/ { section = $0 }
+            /^name="Windows Desktop"$/ { target = section; sub(/\]$/, ".options]", target) }
+            section == target && /^application\/(file|product)_version=/ { sub(/=.*/, "=\"" version "\"") }
+            { print }
+          ' "$presets" > "$RUNNER_TEMP/export_presets.cfg"
+          mv "$RUNNER_TEMP/export_presets.cfg" "$presets"
+          if [ "$(grep -cxF -e "application/file_version=\"$WINDOWS_VERSION\"" -e "application/product_version=\"$WINDOWS_VERSION\"" "$presets")" -ne 2 ]; then
+            echo "::error file=$presets::Could not set the version of the \"Windows Desktop\" preset."
+            exit 1
+          fi
+
+      - name: Export the Windows build
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/export.log"
+          mkdir -p builds/windows
+          godot --headless --path godot --export-release "Windows Desktop" "$GITHUB_WORKSPACE/builds/windows/Pistachio.exe" 2>&1 | tee "$log"
+          # A broken icon or resource change only produces export warnings.
+          if grep -qE "^ERROR:|completed with warnings" "$log"; then
+            grep -E "^(ERROR|WARNING):" "$log" | sed 's/^/::error::/'
+            exit 1
+          fi
+
+      - name: Check the executable
+        env:
+          WINDOWS_VERSION: ${{ steps.version.outputs.windows }}
+          TEMPLATE: ${{ steps.godot.outputs.templates-dir }}/windows_release_x86_64.exe
+        run: |
+          set -euo pipefail
+          exe=builds/windows/Pistachio.exe
+          description="$(file -b "$exe")"
+          echo "$description"
+          if [[ "$description" != "PE32+ executable"* || "$description" != *"x86-64"* ]]; then
+            echo "::error::$exe is not an x86-64 Windows executable."
+            exit 1
+          fi
+          python3 -m venv "$RUNNER_TEMP/pe"
+          "$RUNNER_TEMP/pe/bin/pip" install --quiet --disable-pip-version-check pefile==2024.8.26
+          "$RUNNER_TEMP/pe/bin/python" - "$exe" "$TEMPLATE" <<'PYTHON' | tee -a "$GITHUB_STEP_SUMMARY"
+          import os, struct, sys
+          import pefile
+
+          exe, template = sys.argv[1:]
+          expected = {"ProductName": "Pistachio", "FileVersion": os.environ["WINDOWS_VERSION"],
+                      "ProductVersion": os.environ["WINDOWS_VERSION"]}
+          pe = pefile.PE(exe, fast_load=True)
+          pe.parse_data_directories([pefile.DIRECTORY_ENTRY["IMAGE_DIRECTORY_ENTRY_RESOURCE"]])
+          strings = {k.decode(): v.decode() for info in pe.FileInfo for entry in info
+                     if entry.Key == b"StringFileInfo" for table in entry.StringTable
+                     for k, v in table.entries.items()}
+          sizes = []
+          for kind in pe.DIRECTORY_ENTRY_RESOURCE.entries:
+              if kind.id == pefile.RESOURCE_TYPE["RT_GROUP_ICON"]:
+                  data = kind.directory.entries[0].directory.entries[0].data.struct
+                  group = pe.get_data(data.OffsetToData, data.Size)
+                  sizes = [group[6 + 14 * i] or 256 for i in range(struct.unpack_from("<H", group, 4)[0])]
+          # Godot appends the PCK as a "pck" section that ends with <size><"GDPC">.
+          with open(exe, "rb") as f:
+              f.seek(-12, os.SEEK_END)
+              pck_size, magic = struct.unpack("<Q4s", f.read(12))
+          pck_section = [s for s in pe.sections if s.Name.rstrip(b"\0") == b"pck"]
+          embedded = magic == b"GDPC" and pck_section and pck_section[0].SizeOfRawData >= pck_size
+          size, template_size = os.path.getsize(exe), os.path.getsize(template)
+
+          print("### Pistachio.exe\n\n| Property | Value |\n| --- | --- |")
+          for key, value in strings.items():
+              print(f"| {key} | {value} |")
+          print(f"| Icon sizes | {', '.join(map(str, sizes))} |")
+          print(f"| Executable | {size:,} bytes (template {template_size:,}) |")
+          print(f"| Embedded PCK | {pck_size:,} bytes |" if embedded else "| Embedded PCK | missing |")
+
+          errors = [f"{k} is {strings.get(k)!r}, expected {v!r}" for k, v in expected.items() if strings.get(k) != v]
+          if (pe.FILE_HEADER.Machine, pe.OPTIONAL_HEADER.Subsystem) != (
+                  pefile.MACHINE_TYPE["IMAGE_FILE_MACHINE_AMD64"], pefile.SUBSYSTEM_TYPE["IMAGE_SUBSYSTEM_WINDOWS_GUI"]):
+              errors.append("not an x86-64 GUI executable")
+          if sizes != [16, 32, 48, 64, 128, 256]:
+              errors.append(f"icon sizes are {sizes}")
+          if not embedded or size <= template_size:
+              errors.append("the PCK is not embedded")
+          for error in errors:
+              print(f"::error::{exe}: {error}", file=sys.stderr)
+          sys.exit(1 if errors else 0)
+          PYTHON
+
+      - name: Package the build
+        env:
+          BUILD: ${{ steps.version.outputs.build }}
+          REPOSITORY_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          set -euo pipefail
+          package="$GITHUB_WORKSPACE/builds/windows-package"
+          rm -rf "$package"
+          mkdir -p "$package/licenses"
+          cp builds/windows/Pistachio.exe "$package/"
+          cp godot/fonts/OFL.txt "$package/licenses/Fredoka-OFL.txt"
+
+          # Godot's MIT licence and its third-party notices, straight from the engine.
+          cat > "$RUNNER_TEMP/notices.gd" <<'GDSCRIPT'
+          extends SceneTree
+
+          func _init() -> void:
+              var out := FileAccess.open(OS.get_cmdline_user_args()[0], FileAccess.WRITE)
+              out.store_string("Pistachio is made with Godot Engine (https://godotengine.org).\n\n")
+              out.store_string("Godot Engine\n============\n\n%s\n\n" % Engine.get_license_text())
+              out.store_string("Third-party components in Godot Engine\n======================================\n")
+              for component: Dictionary in Engine.get_copyright_info():
+                  out.store_string("\n%s\n" % component.name)
+                  for part: Dictionary in component.parts:
+                      for line: String in part.copyright:
+                          out.store_string("  (c) %s\n" % line)
+                      out.store_string("  License: %s\n" % part.license)
+              var licenses := Engine.get_license_info()
+              for license: String in licenses:
+                  out.store_string("\n\n%s\n%s\n\n%s\n" % [license, "-".repeat(license.length()), licenses[license]])
+              out.close()
+              quit()
+          GDSCRIPT
+          godot --headless --path godot -s "$RUNNER_TEMP/notices.gd" -- "$package/licenses/Godot-Engine.txt"
+          if ! grep -q "Permission is hereby granted" "$package/licenses/Godot-Engine.txt"; then
+            echo "::error::Could not write the Godot licence notices."
+            exit 1
+          fi
+
+          cat > "$package/README.txt" <<EOF
+          Pistachio $BUILD for Windows (64-bit)
+
+          A fast-paced survival arcade game: you are a little nut trying to survive
+          a year of falling rocks, changing seasons and wild weather.
+
+          Starting the game
+          -----------------
+          Double-click Pistachio.exe. Nothing needs to be installed.
+
+          The executable is not code-signed, so Windows SmartScreen may say that it
+          comes from an unknown publisher. Choose "More info" and then "Run anyway".
+
+          High scores and unlocked nuts are saved in your Windows user profile
+          (%APPDATA%\Godot\app_userdata).
+
+          Controls
+          --------
+          Move           A / D or Left / Right
+          Jump           W, Up or Space
+          Pause / back   Esc or P
+          Mute           M
+          Full screen    F or F11
+          Gamepads work as well: left stick or D-pad, bottom face button, Start.
+
+          More
+          ----
+          Play in the browser: https://last-pistach.io/
+          Source code:         $REPOSITORY_URL
+
+          Licences
+          --------
+          licenses/Fredoka-OFL.txt   The Fredoka font, SIL Open Font License 1.1
+          licenses/Godot-Engine.txt  Godot Engine (MIT) and its third-party components
+          EOF
+          ls -lR "$package"
+
+      - name: Upload the build
+        uses: actions/upload-artifact@v4
+        with:
+          name: pistachio-windows
+          path: builds/windows-package/
+          if-no-files-found: error
+
+  smoke-test:
+    name: Smoke test
+    # Branch pushes and pull requests are covered by the Test workflow itself.
+    if: github.ref_type == 'tag'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/test.yml
+
+  release:
+    name: Attach to the GitHub release
+    needs: [build, smoke-test]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download the build
+        uses: actions/download-artifact@v4
+        with:
+          name: pistachio-windows
+          path: pistachio-windows
+
+      - name: Zip the build
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$TAG" =~ ^v[0-9A-Za-z._-]+$ ]]; then
+            echo "::error::Unexpected tag name."
+            exit 1
+          fi
+          mkdir -p dist
+          (cd pistachio-windows && zip -r -9 -X "../dist/Pistachio-$TAG-windows-x86_64.zip" .)
+          unzip -l "dist/Pistachio-$TAG-windows-x86_64.zip"
+
+      - name: Upload to the release
+        uses: softprops/action-gh-release@v3
+        with:
+          files: dist/Pistachio-*-windows-x86_64.zip
+          fail_on_unmatched_files: true
