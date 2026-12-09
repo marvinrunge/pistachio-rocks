@@ -4,6 +4,7 @@ extends Node2D
 const RISE_SPEED := 20.0
 
 var _labels: Array[Dictionary] = []
+var _font: Font
 
 
 func clear() -> void:
@@ -11,7 +12,20 @@ func clear() -> void:
 	queue_redraw()
 
 
-func add(text: String, position_: Vector2, color: Color, lifespan := 1.0, font_size := 16) -> void:
+func add(text: String, position_: Vector2, color: Color, lifespan := 1.0, font_size := 18) -> void:
+	# Stack popups that spawn on top of a fresh one (e.g. "+2" heal and "-3"
+	# damage in the same frame) so they stay readable.
+	for _attempt in 4:
+		var blocked := false
+		for label in _labels:
+			var age: float = label["max_lifespan"] - label["lifespan"]
+			var offset: Vector2 = label["position"] - position_
+			if age < 0.35 and absf(offset.x) < 36.0 and absf(offset.y) < 16.0:
+				blocked = true
+				break
+		if not blocked:
+			break
+		position_.y -= 18.0
 	_labels.append({
 		"text": text,
 		"position": position_,
@@ -28,7 +42,7 @@ func add_score(amount: int, position_: Vector2, golden: bool) -> void:
 		position_,
 		Color8(251, 191, 36) if golden else Color.WHITE,
 		1.0,
-		24 if golden else 16
+		26 if golden else 18
 	)
 
 
@@ -45,12 +59,18 @@ func update(delta: float) -> void:
 
 
 func _draw() -> void:
-	var font := ThemeDB.fallback_font
+	if _font == null:
+		var theme := ThemeDB.get_project_theme()
+		_font = theme.get_font("font", "HeaderLabel") if theme else ThemeDB.fallback_font
 	for label in _labels:
 		var color: Color = label["color"]
-		color.a *= clampf(label["lifespan"] / label["max_lifespan"], 0.0, 1.0)
+		var life: float = clampf(label["lifespan"] / label["max_lifespan"], 0.0, 1.0)
+		color.a *= life
 		var size: int = label["font_size"]
-		var width := font.get_string_size(label["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+		# Pop in slightly larger, then settle.
+		var age: float = label["max_lifespan"] - label["lifespan"]
+		size = int(size * (1.0 + maxf(0.0, 0.25 - age) * 1.6))
+		var width := _font.get_string_size(label["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 		var origin: Vector2 = label["position"] - Vector2(width * 0.5, 0.0)
-		draw_string(font, origin + Vector2(1, 1), label["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(0, 0, 0, color.a * 0.6))
-		draw_string(font, origin, label["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, size, color)
+		draw_string_outline(_font, origin, label["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, size, 5, Color(0, 0, 0, color.a * 0.75))
+		draw_string(_font, origin, label["text"], HORIZONTAL_ALIGNMENT_LEFT, -1, size, color)

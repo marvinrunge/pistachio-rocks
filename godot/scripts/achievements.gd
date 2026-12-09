@@ -7,7 +7,18 @@ extends RefCounted
 
 signal completed(achievement: Dictionary)
 
+const ICONS := {"rainDancer": "umbrella", "rockBreaker": "hammer", "shellEvader": "ghost"}
+const TITLES := {"rainDancer": "Rain Dancer", "rockBreaker": "Rock Breaker", "shellEvader": "Escape The Reaper"}
+
 var _list: Array[Dictionary] = []
+
+
+static func icon_for(id: String) -> String:
+	return ICONS.get(id, "star")
+
+
+static func title_for(id: String) -> String:
+	return TITLES.get(id, id)
 
 
 func _init() -> void:
@@ -22,7 +33,7 @@ func reset() -> void:
 			"progress": 0,
 			"target": Consts.RAIN_DANCER_TARGET,
 			"level": 1,
-			"icon": "🌧️",
+			"icon": "umbrella",
 		},
 		{
 			"id": "rockBreaker",
@@ -30,7 +41,7 @@ func reset() -> void:
 			"progress": 0,
 			"target": Consts.ROCK_BREAKER_TARGET,
 			"level": 1,
-			"icon": "🔨",
+			"icon": "hammer",
 		},
 		{
 			"id": "shellEvader",
@@ -38,7 +49,7 @@ func reset() -> void:
 			"progress": 0,
 			"target": Consts.SHELL_RECOVERY_TARGET,
 			"level": 1,
-			"icon": "👻",
+			"icon": "ghost",
 		},
 	]
 

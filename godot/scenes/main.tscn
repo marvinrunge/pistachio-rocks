@@ -1,4 +1,4 @@
-[gd_scene format=3 uid="uid://bp1st4chi0main"]
+[gd_scene load_steps=11 format=3 uid="uid://bp1st4chi0main"]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1_main"]
 [ext_resource type="PackedScene" uid="uid://bp1st4chi0game" path="res://scenes/game.tscn" id="2_game"]
@@ -9,6 +9,7 @@
 [ext_resource type="PackedScene" uid="uid://bp1st4chi0levelup" path="res://scenes/ui/level_up_screen.tscn" id="7_levelup"]
 [ext_resource type="PackedScene" uid="uid://bp1st4chi0nameentry" path="res://scenes/ui/name_entry_screen.tscn" id="8_nameentry"]
 [ext_resource type="PackedScene" uid="uid://bp1st4chi0scores" path="res://scenes/ui/high_scores_screen.tscn" id="9_scores"]
+[ext_resource type="PackedScene" uid="uid://bp1st4chi0pause" path="res://scenes/ui/pause_screen.tscn" id="10_pause"]
 
 [node name="Main" type="Node"]
 script = ExtResource("1_main")
@@ -40,5 +41,9 @@ unique_name_in_owner = true
 visible = false
 
 [node name="HighScoresScreen" parent="Screens" instance=ExtResource("9_scores")]
+unique_name_in_owner = true
+visible = false
+
+[node name="PauseScreen" parent="Screens" instance=ExtResource("10_pause")]
 unique_name_in_owner = true
 visible = false

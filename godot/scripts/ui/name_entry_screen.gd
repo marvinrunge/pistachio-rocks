@@ -6,24 +6,18 @@ signal name_submitted(name: String)
 @onready var _name_edit: LineEdit = %NameEdit
 
 
-func present(stats: Dictionary) -> void:
-	%Summary.text = (
-		"Score %d\nSurvived %d year(s) and %d month(s)\n%d rocks smashed\n%d skills collected"
-		% [
-			stats["score"],
-			stats["year"],
-			stats["month"],
-			stats["rocks_destroyed"],
-			stats["acquired_skills"].size(),
-		]
-	)
-	_name_edit.text = SaveData.get_player_name()
-	_name_edit.grab_focus()
-
-
 func _ready() -> void:
 	%SubmitButton.pressed.connect(_submit)
 	_name_edit.text_submitted.connect(func(_text): _submit())
+
+
+func present(stats: Dictionary) -> void:
+	Ui.clear_children(%Summary)
+	%Summary.add_child(RunSummary.build(stats))
+	_name_edit.text = SaveData.get_player_name()
+	# Deferred: the screen only becomes visible after this call returns, and a
+	# hidden control cannot take focus.
+	_name_edit.grab_focus.call_deferred()
 
 
 func _submit() -> void:

@@ -1,6 +1,14 @@
-[gd_scene format=3 uid="uid://bp1st4chi0start"]
+[gd_scene load_steps=10 format=3 uid="uid://bp1st4chi0start"]
 
 [ext_resource type="Script" path="res://scripts/ui/start_screen.gd" id="1_start"]
+[ext_resource type="Script" path="res://scripts/ui/nut_portrait.gd" id="2_portrait"]
+[ext_resource type="Texture2D" path="res://assets/icons/play.svg" id="3_play"]
+[ext_resource type="Texture2D" path="res://assets/icons/trophy.svg" id="4_trophy"]
+[ext_resource type="Texture2D" path="res://assets/icons/question.svg" id="5_question"]
+[ext_resource type="Texture2D" path="res://assets/icons/info.svg" id="6_info"]
+[ext_resource type="Texture2D" path="res://assets/icons/speaker_on.svg" id="7_speaker"]
+[ext_resource type="Texture2D" path="res://assets/icons/fullscreen.svg" id="8_fullscreen"]
+[ext_resource type="Texture2D" path="res://assets/pistachio-seed.svg" id="9_seed"]
 
 [node name="StartScreen" type="Control"]
 layout_mode = 3
@@ -19,7 +27,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-color = Color(0, 0, 0, 0.55)
+color = Color(0.02, 0.04, 0.1, 0.35)
 
 [node name="Center" type="CenterContainer" parent="."]
 layout_mode = 1
@@ -32,59 +40,92 @@ mouse_filter = 2
 
 [node name="Column" type="VBoxContainer" parent="Center"]
 layout_mode = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 8
+
+[node name="Logo" type="Control" parent="Center/Column"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 112)
+layout_mode = 2
+mouse_filter = 2
+script = ExtResource("2_portrait")
+open = 0.12
+bob = true
 
 [node name="Title" type="Label" parent="Center/Column"]
 layout_mode = 2
+theme_type_variation = &"TitleLabel"
 text = "PISTACHIO"
 horizontal_alignment = 1
-theme_override_colors/font_color = Color(0.65, 0.85, 0.4, 1)
-theme_override_font_sizes/font_size = 64
 
 [node name="Subtitle" type="Label" parent="Center/Column"]
 layout_mode = 2
 text = "Survive the seasons. Smash the rocks. Stay shelled."
 horizontal_alignment = 1
-theme_override_font_sizes/font_size = 18
+
+[node name="Spacer" type="Control" parent="Center/Column"]
+custom_minimum_size = Vector2(0, 6)
+layout_mode = 2
+mouse_filter = 2
 
 [node name="Buttons" type="VBoxContainer" parent="Center/Column"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(320, 0)
+custom_minimum_size = Vector2(340, 0)
 layout_mode = 2
+size_flags_horizontal = 4
 theme_override_constants/separation = 8
 
 [node name="PlayButton" type="Button" parent="Center/Column/Buttons"]
-custom_minimum_size = Vector2(0, 48)
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 58)
 layout_mode = 2
+theme_type_variation = &"AccentButton"
 text = "Play"
-theme_override_font_sizes/font_size = 24
+icon = ExtResource("3_play")
 
 [node name="CharacterButton" type="Button" parent="Center/Column/Buttons"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "Nut: Pistachio"
+icon = ExtResource("9_seed")
 
 [node name="ScoresButton" type="Button" parent="Center/Column/Buttons"]
 layout_mode = 2
 text = "High Scores"
+icon = ExtResource("4_trophy")
 
 [node name="InstructionsButton" type="Button" parent="Center/Column/Buttons"]
 layout_mode = 2
 text = "How To Play"
+icon = ExtResource("5_question")
 
 [node name="AboutButton" type="Button" parent="Center/Column/Buttons"]
 layout_mode = 2
 text = "About"
+icon = ExtResource("6_info")
 
-[node name="MuteButton" type="Button" parent="Center/Column"]
+[node name="Options" type="HBoxContainer" parent="Center/Column"]
+layout_mode = 2
+theme_override_constants/separation = 8
+alignment = 1
+
+[node name="MuteButton" type="Button" parent="Center/Column/Options"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "🔊 Sound on"
+theme_override_font_sizes/font_size = 16
+text = "Sound on"
+icon = ExtResource("7_speaker")
+
+[node name="FullscreenButton" type="Button" parent="Center/Column/Options"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+text = "Fullscreen"
+icon = ExtResource("8_fullscreen")
 
 [node name="VersionLabel" type="Label" parent="Center/Column"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "v0.3.0"
-horizontal_alignment = 1
 theme_override_colors/font_color = Color(1, 1, 1, 0.6)
 theme_override_font_sizes/font_size = 14
+text = "v0.3.0"
+horizontal_alignment = 1

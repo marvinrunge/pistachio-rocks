@@ -1,6 +1,10 @@
-[gd_scene format=3 uid="uid://bp1st4chi0hud"]
+[gd_scene load_steps=6 format=3 uid="uid://bp1st4chi0hud"]
 
 [ext_resource type="Script" path="res://scripts/hud.gd" id="1_hud"]
+[ext_resource type="Texture2D" path="res://assets/icons/shell.svg" id="2_shell"]
+[ext_resource type="Texture2D" path="res://assets/icons/star.svg" id="3_star"]
+[ext_resource type="Texture2D" path="res://assets/icons/rock.svg" id="4_rock"]
+[ext_resource type="Texture2D" path="res://assets/icons/pause.svg" id="5_pause"]
 
 [node name="Hud" type="CanvasLayer"]
 script = ExtResource("1_hud")
@@ -18,106 +22,237 @@ mouse_filter = 2
 layout_mode = 1
 anchors_preset = 10
 anchor_right = 1.0
-offset_left = 16.0
-offset_top = 12.0
-offset_right = -16.0
-offset_bottom = 92.0
+offset_left = 10.0
+offset_top = 10.0
+offset_right = -10.0
+offset_bottom = 90.0
 grow_horizontal = 2
 mouse_filter = 2
-theme_override_constants/separation = 24
+theme_override_constants/separation = 10
 
-[node name="Left" type="VBoxContainer" parent="Root/Top"]
+[node name="Left" type="PanelContainer" parent="Root/Top"]
 layout_mode = 2
-size_flags_horizontal = 3
+size_flags_vertical = 0
 mouse_filter = 2
+theme_type_variation = &"HudPanel"
 
-[node name="HealthBar" type="ProgressBar" parent="Root/Top/Left"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(220, 18)
+[node name="Column" type="VBoxContainer" parent="Root/Top/Left"]
 layout_mode = 2
-size_flags_horizontal = 0
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="HealthRow" type="HBoxContainer" parent="Root/Top/Left/Column"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="ShellIcon" type="TextureRect" parent="Root/Top/Left/Column/HealthRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(26, 26)
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("2_shell")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="HealthBar" type="ProgressBar" parent="Root/Top/Left/Column/HealthRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(190, 24)
+layout_mode = 2
+size_flags_vertical = 4
 mouse_filter = 2
 max_value = 20.0
+step = 0.01
 value = 20.0
 show_percentage = false
 
-[node name="HealthLabel" type="Label" parent="Root/Top/Left"]
+[node name="HealthLabel" type="Label" parent="Root/Top/Left/Column/HealthRow/HealthBar"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.6)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 15
+text = "20 / 20"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Status" type="HBoxContainer" parent="Root/Top/Left/Column"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "20 / 20 HP"
-theme_override_font_sizes/font_size = 16
+mouse_filter = 2
+theme_override_constants/separation = 10
 
-[node name="LivesLabel" type="Label" parent="Root/Top/Left"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_font_sizes/font_size = 16
-
-[node name="Center" type="VBoxContainer" parent="Root/Top"]
+[node name="Center" type="PanelContainer" parent="Root/Top"]
 layout_mode = 2
 size_flags_horizontal = 3
+size_flags_vertical = 0
 mouse_filter = 2
+theme_type_variation = &"HudPanel"
 
-[node name="DateLabel" type="Label" parent="Root/Top/Center"]
+[node name="Column" type="VBoxContainer" parent="Root/Top/Center"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="DateRow" type="HBoxContainer" parent="Root/Top/Center/Column"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+alignment = 1
+
+[node name="SeasonIcon" type="TextureRect" parent="Root/Top/Center/Column/DateRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(24, 24)
+layout_mode = 2
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="DateLabel" type="Label" parent="Root/Top/Center/Column/DateRow"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "Year 1 · Month 1 · Spring"
-horizontal_alignment = 1
-theme_override_font_sizes/font_size = 18
 
-[node name="MonthBar" type="ProgressBar" parent="Root/Top/Center"]
+[node name="MonthBar" type="ProgressBar" parent="Root/Top/Center/Column"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 10)
 layout_mode = 2
 mouse_filter = 2
+step = 0.01
 show_percentage = false
 
-[node name="EventLabel" type="Label" parent="Root/Top/Center"]
+[node name="EventRow" type="HBoxContainer" parent="Root/Top/Center/Column"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
-horizontal_alignment = 1
-theme_override_colors/font_color = Color(1, 0.42, 0.42, 1)
-theme_override_font_sizes/font_size = 18
-
-[node name="Right" type="VBoxContainer" parent="Root/Top"]
-layout_mode = 2
-size_flags_horizontal = 3
-alignment = 0
 mouse_filter = 2
+theme_override_constants/separation = 6
+alignment = 1
 
-[node name="ScoreLabel" type="Label" parent="Root/Top/Right"]
+[node name="EventIcon" type="TextureRect" parent="Root/Top/Center/Column/EventRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(22, 22)
+layout_mode = 2
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="EventLabel" type="Label" parent="Root/Top/Center/Column/EventRow"]
 unique_name_in_owner = true
 layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.55, 0.45, 1)
+theme_override_font_sizes/font_size = 16
+text = "STORM"
+
+[node name="Right" type="PanelContainer" parent="Root/Top"]
+custom_minimum_size = Vector2(150, 0)
+layout_mode = 2
+size_flags_vertical = 0
+mouse_filter = 2
+theme_type_variation = &"HudPanel"
+
+[node name="Column" type="VBoxContainer" parent="Root/Top/Right"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="ScoreRow" type="HBoxContainer" parent="Root/Top/Right/Column"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+alignment = 2
+
+[node name="StarIcon" type="TextureRect" parent="Root/Top/Right/Column/ScoreRow"]
+custom_minimum_size = Vector2(26, 26)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("3_star")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="ScoreLabel" type="Label" parent="Root/Top/Right/Column/ScoreRow"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"HeaderLabel"
+theme_override_font_sizes/font_size = 28
+theme_override_constants/outline_size = 6
 text = "0"
 horizontal_alignment = 2
-theme_override_font_sizes/font_size = 30
 
-[node name="RocksLabel" type="Label" parent="Root/Top/Right"]
+[node name="RocksRow" type="HBoxContainer" parent="Root/Top/Right/Column"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+alignment = 2
+
+[node name="RockIcon" type="TextureRect" parent="Root/Top/Right/Column/RocksRow"]
+custom_minimum_size = Vector2(18, 18)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+texture = ExtResource("4_rock")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="RocksLabel" type="Label" parent="Root/Top/Right/Column/RocksRow"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "Rocks smashed: 0"
+theme_override_font_sizes/font_size = 15
+text = "0 smashed"
 horizontal_alignment = 2
-theme_override_font_sizes/font_size = 14
 
-[node name="WarningLabel" type="Label" parent="Root"]
+[node name="PauseButton" type="Button" parent="Root/Top"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(52, 52)
+layout_mode = 2
+size_flags_vertical = 0
+focus_mode = 0
+theme_type_variation = &"IconButton"
+icon = ExtResource("5_pause")
+icon_alignment = 1
+expand_icon = true
+
+[node name="Warning" type="PanelContainer" parent="Root"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 1
 anchors_preset = 5
 anchor_left = 0.5
 anchor_right = 0.5
-offset_left = -280.0
-offset_top = 120.0
-offset_right = 280.0
-offset_bottom = 160.0
+offset_left = -200.0
+offset_top = 128.0
+offset_right = 200.0
+offset_bottom = 186.0
 grow_horizontal = 2
 mouse_filter = 2
-text = "STORM INCOMING"
-horizontal_alignment = 1
+
+[node name="Row" type="HBoxContainer" parent="Root/Warning"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="WarningIcon" type="TextureRect" parent="Root/Warning/Row"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(36, 36)
+layout_mode = 2
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="WarningLabel" type="Label" parent="Root/Warning/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"HeaderLabel"
 theme_override_colors/font_color = Color(1, 0.85, 0.2, 1)
-theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
-theme_override_constants/outline_size = 8
-theme_override_font_sizes/font_size = 34
+theme_override_font_sizes/font_size = 28
+text = "STORM INCOMING"
 
 [node name="Toasts" type="VBoxContainer" parent="Root"]
 unique_name_in_owner = true
@@ -126,23 +261,28 @@ anchors_preset = 5
 anchor_left = 0.5
 anchor_right = 0.5
 offset_left = -300.0
-offset_top = 170.0
+offset_top = 196.0
 offset_right = 300.0
-offset_bottom = 260.0
+offset_bottom = 300.0
 grow_horizontal = 2
 mouse_filter = 2
+theme_override_constants/separation = 6
 
-[node name="AchievementLabel" type="Label" parent="Root"]
-unique_name_in_owner = true
+[node name="Achievements" type="PanelContainer" parent="Root"]
 layout_mode = 1
 anchors_preset = 2
 anchor_top = 1.0
 anchor_bottom = 1.0
-offset_left = 16.0
-offset_top = -96.0
-offset_right = 336.0
-offset_bottom = -16.0
+offset_left = 10.0
+offset_top = -104.0
+offset_right = 300.0
+offset_bottom = -10.0
 grow_vertical = 0
 mouse_filter = 2
-theme_override_colors/font_color = Color(1, 1, 1, 0.75)
-theme_override_font_sizes/font_size = 14
+theme_type_variation = &"HudPanel"
+
+[node name="Rows" type="VBoxContainer" parent="Root/Achievements"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 4

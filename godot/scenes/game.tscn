@@ -1,4 +1,4 @@
-[gd_scene format=3 uid="uid://bp1st4chi0game"]
+[gd_scene load_steps=9 format=3 uid="uid://bp1st4chi0game"]
 
 [ext_resource type="Script" path="res://scripts/game.gd" id="1_game"]
 [ext_resource type="Script" path="res://scripts/background.gd" id="2_bg"]
@@ -7,12 +7,16 @@
 [ext_resource type="Script" path="res://scripts/particle_field.gd" id="5_particles"]
 [ext_resource type="Script" path="res://scripts/weather_layer.gd" id="6_weather"]
 [ext_resource type="Script" path="res://scripts/floating_text_layer.gd" id="7_text"]
+[ext_resource type="Script" path="res://scripts/ground.gd" id="8_ground"]
 
 [node name="Game" type="Node2D"]
 script = ExtResource("1_game")
 
 [node name="Background" type="Node2D" parent="."]
 script = ExtResource("2_bg")
+
+[node name="Ground" type="Node2D" parent="."]
+script = ExtResource("8_ground")
 
 [node name="Fountains" type="Node2D" parent="."]
 script = ExtResource("3_fountain")
@@ -21,6 +25,10 @@ script = ExtResource("3_fountain")
 
 [node name="Player" type="Node2D" parent="."]
 script = ExtResource("4_player")
+
+[node name="GroundDecor" type="Node2D" parent="."]
+script = ExtResource("8_ground")
+layer = 1
 
 [node name="Particles" type="Node2D" parent="."]
 script = ExtResource("5_particles")

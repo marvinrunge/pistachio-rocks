@@ -7,6 +7,11 @@ extends Node2D
 const ElementScript := preload("res://scripts/element.gd")
 const ParticleScript := preload("res://scripts/particle_field.gd")
 
+## How long a jump press is remembered while the nut is still in the air.
+const JUMP_BUFFER_TIME := 0.15
+const FIRE_DAMAGE_PER_SECOND := 1.0
+const LIGHTNING_DAMAGE_RATIO := 0.33
+
 ## Emitted every frame while a run is active so the HUD can refresh.
 signal hud_changed
 ## Emitted when a month ends; `choices` holds up to three skill dictionaries.
@@ -17,6 +22,8 @@ signal run_over(stats: Dictionary)
 signal achievement_completed(entry: Dictionary)
 
 @onready var background: Node2D = $Background
+@onready var ground: Node2D = $Ground
+@onready var ground_decor: Node2D = $GroundDecor
 @onready var elements_root: Node2D = $Elements
 @onready var fountains: Node2D = $Fountains
 @onready var player: Node2D = $Player
@@ -61,7 +68,9 @@ var _fire_damage_accumulator := 0.0
 var _shake_timer := 0.0
 var _shake_strength := 0.0
 var _flash := 0.0
-var _jump_buffer := false
+var _jump_buffer := 0.0
+var _swipe_jump_pending := false
+## Active touches in press order: index -> side (-1 left, 1 right).
 var _touch_sides: Dictionary = {}
 var _touch_origins: Dictionary = {}
 
@@ -82,10 +91,7 @@ func set_world_visible(value: bool) -> void:
 
 ## Returns the menu backdrop to a calm spring day.
 func reset_background() -> void:
-	background.season = "spring"
-	background.current_event = ""
-	background.wind_direction = 0
-	background.time_in_month = 0.0
+	_sync_scenery("spring", "", 0, 0.0)
 	background.clear_storm_clouds()
 	flash_rect.color = Color(1, 1, 1, 0)
 	position = Vector2.ZERO
@@ -95,7 +101,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if not running:
 		return
 	if event.is_action_pressed("jump"):
-		_jump_buffer = true
+		_jump_buffer = JUMP_BUFFER_TIME
 	elif event is InputEventScreenTouch:
 		_handle_touch(event)
 	elif event is InputEventScreenDrag:
@@ -103,10 +109,11 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 ## Touch controls mirror the web build: hold a screen half to walk that way and
-## swipe up to jump.
+## swipe up to jump. A swipe made in mid-air is kept until the nut lands.
 func _handle_touch(event: InputEventScreenTouch) -> void:
 	if event.pressed:
-		_touch_sides[event.index] = -1 if event.position.x < _game_width * 0.5 else 1
+		_touch_sides.erase(event.index)
+		_touch_sides[event.index] = -1 if event.position.x < _visible_width() * 0.5 else 1
 		_touch_origins[event.index] = event.position.y
 	else:
 		_touch_sides.erase(event.index)
@@ -117,15 +124,20 @@ func _handle_drag(event: InputEventScreenDrag) -> void:
 	if not _touch_origins.has(event.index):
 		return
 	if _touch_origins[event.index] - event.position.y > Consts.JUMP_SWIPE_THRESHOLD:
-		_jump_buffer = true
+		_swipe_jump_pending = true
 		_touch_origins.erase(event.index)
 
 
+## The most recent finger wins, so sliding a thumb over to the other half of
+## the screen while still holding the first one turns the nut around at once.
 func _touch_direction() -> int:
-	var direction := 0
-	for side in _touch_sides.values():
-		direction += side
-	return signi(direction)
+	if _touch_sides.is_empty():
+		return 0
+	return _touch_sides.values().back()
+
+
+func _visible_width() -> float:
+	return get_viewport_rect().size.x
 
 
 func agility_stacks() -> int:
@@ -171,9 +183,7 @@ func start_run(id: String) -> void:
 	_shake_timer = 0.0
 	_shake_strength = 0.0
 	_flash = 0.0
-	_jump_buffer = false
-	_touch_sides.clear()
-	_touch_origins.clear()
+	_clear_input()
 	position = Vector2.ZERO
 
 	_refresh_width()
@@ -182,10 +192,7 @@ func start_run(id: String) -> void:
 	floating_text.clear()
 	weather.clear()
 	fountains.clear()
-	background.season = season
-	background.current_event = current_event
-	background.wind_direction = 0
-	background.time_in_month = 0.0
+	_sync_scenery(season, current_event, 0, 0.0)
 	background.regenerate(_game_width)
 	player.reset(id, _game_width * 0.5, max_health, max_health)
 
@@ -198,9 +205,9 @@ func apply_skill(skill: Dictionary) -> void:
 	acquired_skills.append(skill)
 	match skill["id"]:
 		"shellFortification":
+			# Raises the cap only, like the web build; the shell is not refilled.
 			max_health += 5.0
 			player.max_health = max_health
-			player.heal(5.0)
 		"increasedAgility":
 			max_speed += 45.0
 		"waterAffinity":
@@ -219,17 +226,41 @@ func apply_skill(skill: Dictionary) -> void:
 	month_counter += 1
 	time_in_month = 0.0
 	season = Consts.season_for_month(month_counter)
-	background.season = season
+	_sync_scenery(season, current_event, wind_direction, time_in_month)
 	_start_event_if_due()
-	_jump_buffer = false
-	_touch_sides.clear()
-	_touch_origins.clear()
+	resume()
+
+
+## Continues a run that was halted for a skill choice or the pause menu.
+func resume() -> void:
+	_clear_input()
 	running = true
 	hud_changed.emit()
 
 
+func _clear_input() -> void:
+	_jump_buffer = 0.0
+	_swipe_jump_pending = false
+	_touch_sides.clear()
+	_touch_origins.clear()
+
+
 func stop() -> void:
 	running = false
+	_clear_input()
+
+
+## Ends the current run on purpose; the score is still recorded.
+func give_up() -> void:
+	if month_counter >= 1:
+		_finish_run()
+
+
+## Event announced by the "INCOMING" warning, or an empty string.
+func upcoming_event() -> String:
+	if incoming_event == "":
+		return ""
+	return _event_for_month(month_counter + 1)
 
 
 func _process(delta: float) -> void:
@@ -258,9 +289,7 @@ func _process(delta: float) -> void:
 	_update_fountains(delta)
 	_update_effects(delta)
 
-	background.current_event = current_event
-	background.wind_direction = wind_direction
-	background.time_in_month = time_in_month
+	_sync_scenery(season, current_event, wind_direction, time_in_month)
 	background.update_clouds(delta)
 	particles.update(delta)
 	floating_text.update(delta)
@@ -277,11 +306,13 @@ func _update_player(delta: float) -> void:
 		wind = Consts.WIND_FORCE * wind_direction
 
 	var touch_direction := _touch_direction()
+	var grounded_before: bool = player.is_on_ground()
+	var wants_jump := _jump_buffer > 0.0 or _swipe_jump_pending or Input.is_action_pressed("jump")
 	var effects: Array = player.update_physics(
 		delta,
 		Input.is_action_pressed("move_left") or touch_direction < 0,
 		Input.is_action_pressed("move_right") or touch_direction > 0,
-		_jump_buffer or Input.is_action_pressed("jump"),
+		wants_jump,
 		max_speed,
 		_slow_timer > 0.0,
 		agility_stacks(),
@@ -289,7 +320,11 @@ func _update_player(delta: float) -> void:
 		wind,
 		_game_width
 	)
-	_jump_buffer = false
+	if wants_jump and grounded_before:
+		_jump_buffer = 0.0
+		_swipe_jump_pending = false
+	else:
+		_jump_buffer = maxf(0.0, _jump_buffer - delta)
 
 	for effect in effects:
 		match effect["type"]:
@@ -533,34 +568,84 @@ func _clear_elements() -> void:
 # --- Damage and death --------------------------------------------------------
 
 
-func _damage_player(amount: float, color: Color, show_text := true) -> void:
+## Rock and meteor hits. At 0 HP every hit breaks the next shell stage
+## (reinforced shell -> half shell -> naked) and a hit on the naked seed is fatal.
+func _damage_player(amount: float, color: Color) -> void:
 	if amount <= 0.0:
 		return
-	if show_text:
-		floating_text.add("-%s" % _format_number(amount), _player_label_anchor(), color)
+	floating_text.add("-%s" % _format_number(amount), _player_label_anchor(), color)
 	var remaining: float = maxf(0.0, player.health - amount)
 	if remaining > 0.0:
 		player.health = remaining
 		Sfx.play_damage()
 		return
 
-	if extra_lives > 0:
-		extra_lives -= 1
-		Sfx.play_resurrect()
-		_flash = 0.8
-		player.revive()
-		particles.spawn_phoenix(player.center())
+	if _try_extra_life():
 		return
 
 	if player.break_shell():
-		Sfx.play_game_over()
 		_finish_run()
 	else:
 		Sfx.play_shell_crack()
 
 
+## Lightning hits a third of the maximum shell HP. A lethal strike strips the
+## whole shell at once and a strike on the naked seed ends the run outright,
+## extra lives or not (web behaviour).
+func _strike_player() -> void:
+	if player.is_naked:
+		_finish_run()
+		return
+	var damage := ceilf(max_health * LIGHTNING_DAMAGE_RATIO)
+	floating_text.add("-%s" % _format_number(damage), _player_label_anchor(), Color8(239, 68, 68))
+	var remaining: float = player.health - damage
+	if remaining > 0.0:
+		player.health = remaining
+		Sfx.play_damage()
+		return
+	if _try_extra_life():
+		return
+	if player.health > 0.0:
+		Sfx.play_shell_crack()
+	player.strip_shell()
+
+
+## Burning ground slowly eats the shell but never the seed itself: once the
+## shell is gone, fire does nothing more (web behaviour).
+func _burn_player(amount: float) -> void:
+	if player.health <= 0.0:
+		return
+	var damage: float = minf(amount, player.health)
+	_fire_damage_accumulator += damage
+	if _fire_damage_accumulator >= 1.0:
+		var shown := floorf(_fire_damage_accumulator)
+		floating_text.add("-%d" % int(shown), _player_label_anchor(), Color8(249, 115, 22))
+		_fire_damage_accumulator -= shown
+	var remaining: float = player.health - damage
+	if remaining > 0.0:
+		player.health = remaining
+		return
+	if _try_extra_life():
+		return
+	Sfx.play_shell_crack()
+	player.strip_shell()
+
+
+## Spends a Phoenix Kernel to restore the full shell. Returns false without one.
+func _try_extra_life() -> bool:
+	if extra_lives <= 0:
+		return false
+	extra_lives -= 1
+	Sfx.play_resurrect()
+	_flash = 0.8
+	player.revive()
+	particles.spawn_phoenix(player.center())
+	return true
+
+
 func _finish_run() -> void:
 	running = false
+	_clear_input()
 	var months_survived := month_counter - 1
 	run_over.emit({
 		"score": int(score),
@@ -569,7 +654,7 @@ func _finish_run() -> void:
 		"rocks_destroyed": rocks_destroyed,
 		"max_health": max_health,
 		"final_speed": max_speed,
-		"acquired_skills": acquired_skills.duplicate(),
+		"acquired_skills": acquired_skills.map(func(skill): return skill["id"]),
 		"character_id": character_id,
 		"version": Consts.GAME_VERSION,
 		"achievements": achievements.completed_entries(),
@@ -584,11 +669,9 @@ func _start_event_if_due() -> void:
 	if (month_counter - 1) % 3 != 2:
 		return
 	current_event = _event_for_month(month_counter)
-	background.current_event = current_event
 	match current_event:
 		"storm":
 			wind_direction = -1 if randf() < 0.5 else 1
-			background.wind_direction = wind_direction
 			background.add_storm_clouds(10)
 			Sfx.play_storm()
 		"thunderstorm":
@@ -597,14 +680,14 @@ func _start_event_if_due() -> void:
 			Sfx.play_earthquake()
 		"blizzard":
 			Sfx.play_blizzard()
+	_sync_scenery(season, current_event, wind_direction, time_in_month)
 
 
 func _clear_event_effects() -> void:
 	current_event = ""
 	wind_direction = 0
 	incoming_event = ""
-	background.current_event = ""
-	background.wind_direction = 0
+	_sync_scenery(season, "", 0, time_in_month)
 	background.clear_storm_clouds()
 	weather.clear()
 
@@ -669,22 +752,33 @@ func _update_weather(delta: float) -> void:
 					Vector2(randf() * _game_width, Consts.GROUND_Y), 1, 40.0
 				)
 		"blizzard":
-			if randf() < delta * 60.0:
+			for i in _spawn_count(delta * 90.0):
 				particles.spawn({
-					"kind": ParticleScript.Kind.WATER,
+					"kind": ParticleScript.Kind.SNOW,
 					"position": Vector2(randf() * _game_width, -10.0),
 					"velocity": Vector2((randf() - 0.5) * 40.0, 40.0 + randf() * 30.0),
 					"size": 2.0 + randf() * 4.0,
-					"color": Color(1, 1, 1, 0.8),
+					"color": Color(1, 1, 1, 0.6 + randf() * 0.3),
 					"lifespan": 6.0 + randf() * 4.0,
 					"rotation": 0.0,
 					"spin": 0.0,
 				})
+			if randf() < delta * 20.0:
+				particles.spawn({
+					"kind": ParticleScript.Kind.STREAK,
+					"position": Vector2(_game_width + 20.0, randf() * Consts.GAME_HEIGHT),
+					"velocity": Vector2(-800.0 - randf() * 300.0, (randf() - 0.5) * 20.0),
+					"size": 1.0 + randf(),
+					"color": Color(1, 1, 1, 0.4),
+					"lifespan": 0.8 + randf() * 0.5,
+					"rotation": 0.0,
+					"spin": 0.0,
+				})
 		"storm":
-			if wind_direction != 0 and randf() < delta * 60.0:
+			if wind_direction != 0 and randf() < delta * 80.0:
 				var from_left := wind_direction > 0
 				particles.spawn({
-					"kind": ParticleScript.Kind.DUST,
+					"kind": ParticleScript.Kind.STREAK,
 					"position": Vector2(-20.0 if from_left else _game_width + 20.0, randf() * Consts.GROUND_Y),
 					"velocity": Vector2((700.0 + randf() * 400.0) * wind_direction, (randf() - 0.5) * 30.0),
 					"size": 1.0 + randf() * 2.0,
@@ -699,27 +793,20 @@ func _update_weather(delta: float) -> void:
 	for span in strikes:
 		_flash = 0.8
 		if player_rect.position.x < span.y and player_rect.position.x + player_rect.size.x > span.x:
-			_damage_player(ceilf(max_health * 0.33), Color8(239, 68, 68))
+			_strike_player()
 			if not running:
 				return
 
 	if weather.has_patches() and player.is_on_ground() and weather.is_over_patch(player_rect):
-		# Standing in meteor fire deals 1 HP per second, batched into readable ticks.
-		var fire_damage := 1.0 * delta
-		_fire_damage_accumulator += fire_damage
-		_damage_player(fire_damage, Color8(249, 115, 22), false)
-		if _fire_damage_accumulator >= 1.0:
-			floating_text.add(
-				"-%d" % int(_fire_damage_accumulator), _player_label_anchor(), Color8(249, 115, 22)
-			)
-			_fire_damage_accumulator -= floorf(_fire_damage_accumulator)
+		_burn_player(FIRE_DAMAGE_PER_SECOND * delta)
 
 
 # --- Rewards and effects -----------------------------------------------------
 
 
 func _update_fountains(delta: float) -> void:
-	var amount: float = fountains.drain(player.hitbox(), delta)
+	var missing: float = maxf(0.0, max_health - player.health)
+	var amount: float = fountains.drain(player.hitbox(), delta, missing)
 	if amount <= 0.0:
 		return
 	if player.heal(amount):
@@ -770,6 +857,26 @@ func _begin_level_up() -> void:
 func _refresh_width() -> void:
 	_game_width = maxf(Consts.GAME_WIDTH, get_viewport_rect().size.x)
 	background.game_width = _game_width
+	ground.game_width = _game_width
+	ground_decor.game_width = _game_width
+
+
+## Pushes the current season and weather to every scenery layer.
+func _sync_scenery(season_: String, event: String, wind: int, month_time: float) -> void:
+	for layer in [background, ground, ground_decor]:
+		layer.season = season_
+		layer.current_event = event
+		layer.time_in_month = month_time
+	background.wind_direction = wind
+
+
+## Turns an expected spawn rate for this frame into a whole number of spawns,
+## so high rates stay correct even when a frame takes longer than usual.
+func _spawn_count(expected: float) -> int:
+	var count := int(expected)
+	if randf() < expected - count:
+		count += 1
+	return count
 
 
 func _player_label_anchor() -> Vector2:

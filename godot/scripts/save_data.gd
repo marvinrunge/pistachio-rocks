@@ -11,7 +11,9 @@ const MAX_SCORES := 20
 var _config := ConfigFile.new()
 
 
-func _ready() -> void:
+## Loaded in `_init` rather than `_ready`: other autoloads (Sfx) read settings
+## from their own `_ready`, which can run before this node's `_ready` does.
+func _init() -> void:
 	_config.load(SAVE_PATH)
 
 

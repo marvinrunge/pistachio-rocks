@@ -1,27 +1,40 @@
 extends Node
 ## Root state machine: owns the game world, the HUD and every UI screen.
 
-enum Screen { START, CHARACTER_SELECT, INFO, PLAYING, LEVEL_UP, NAME_ENTRY, HIGH_SCORES }
+enum Screen { START, CHARACTER_SELECT, INFO, PLAYING, PAUSED, LEVEL_UP, NAME_ENTRY, HIGH_SCORES }
 
-const INSTRUCTIONS_TEXT := """Move with A / D or the arrow keys, and jump with Space, W or the up arrow.
+const INSTRUCTIONS_TEXT := """[b][color=#a3e635]Goal[/color][/b]
+Survive as many months as you can. Falling rocks crack your shell; smash them while you still wear it to build your score.
 
-Falling rocks crack your shell. Lose the shell and the next hit is fatal, so smash rocks while shelled to build your score.
+[b][color=#a3e635]Controls[/color][/b]
+Keyboard: [b]A / D[/b] or the [b]arrow keys[/b] to move, [b]Space, W[/b] or [b]Up[/b] to jump.
+Touch: hold the left or right half of the screen to walk, swipe up to jump.
+Gamepad: left stick or D-pad to move, bottom face button to jump.
+[b]Esc / P / Start[/b] pauses, [b]M[/b] mutes, [b]F / F11[/b] toggles full screen.
 
-Water drops heal you, snow slows you down and meteors leave burning ground behind.
+[b][color=#a3e635]Shell and seed[/color][/b]
+Your shell takes the damage. When it breaks, the bare seed is left and the next rock is fatal. Water drops heal and can regrow a broken shell; snow heals too but slows you down for a moment.
 
-Survive a full month to pick a new skill. Every third month brings a weather event: storms push you around, thunderstorms strike with lightning, earthquakes shake rocks loose and blizzards bury the ground in snow."""
+[b][color=#a3e635]Seasons and events[/color][/b]
+Every month you survive lets you pick a skill. The third month of every season brings an event: storms push you around, thunderstorms strike with lightning, earthquakes shake rocks loose, blizzards freeze the ground and meteor showers set it on fire.
 
-const ABOUT_TEXT := """Pistachio — a Godot 4 rework of the browser game in this repository.
+[b][color=#a3e635]Achievements[/color][/b]
+Rain Dancer spawns a healing fountain, Rock Breaker charges a Seismic Slam for your next landing and Escape The Reaper grows an extra shell layer."""
+
+const ABOUT_TEXT := """[b]Pistachio[/b] — a Godot 4 rework of the browser game in this repository.
 
 The web build (React + Canvas) lives in the repository root; this folder is a stand-alone Godot project that reimplements the same gameplay, characters, skills, weather events and achievements in GDScript.
 
-Scores in this build are stored locally on your device instead of an online leaderboard."""
+Scores in this build are stored locally on your device instead of an online leaderboard.
+
+The nut artwork is hand-drawn as SVG. The UI font is Fredoka (SIL Open Font License)."""
 
 @onready var _game: Node2D = $Game
 @onready var _hud: CanvasLayer = $Hud
 @onready var _start_screen: Control = %StartScreen
 @onready var _character_select: Control = %CharacterSelect
 @onready var _info_screen: Control = %InfoScreen
+@onready var _pause_screen: Control = %PauseScreen
 @onready var _level_up_screen: Control = %LevelUpScreen
 @onready var _name_entry_screen: Control = %NameEntryScreen
 @onready var _high_scores_screen: Control = %HighScoresScreen
@@ -36,11 +49,14 @@ func _ready() -> void:
 	_game.level_up.connect(_on_level_up)
 	_game.run_over.connect(_on_run_over)
 	_game.achievement_completed.connect(_hud.show_achievement)
+	_hud.pause_pressed.connect(_pause)
 
 	_start_screen.action.connect(_on_start_action)
 	_character_select.character_chosen.connect(_on_character_chosen)
 	_character_select.back_pressed.connect(_show_start)
 	_info_screen.back_pressed.connect(_show_start)
+	_pause_screen.resume_pressed.connect(_resume)
+	_pause_screen.give_up_pressed.connect(_give_up)
 	_level_up_screen.skill_chosen.connect(_on_skill_chosen)
 	_name_entry_screen.name_submitted.connect(_on_name_submitted)
 	_high_scores_screen.back_pressed.connect(_show_start)
@@ -48,15 +64,33 @@ func _ready() -> void:
 	_show_start()
 
 
+func _notification(what: int) -> void:
+	# Never let the nut die while the window is in the background.
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
+		if _screen == Screen.PLAYING:
+			_pause()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("toggle_mute"):
 		Sfx.toggle_muted()
 		_start_screen.refresh(SaveData.get_selected_character())
-		get_viewport().set_input_as_handled()
-	elif event.is_action_pressed("ui_cancel") and _screen == Screen.PLAYING:
-		_game.stop()
-		_show_start()
-		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("toggle_fullscreen"):
+		Ui.toggle_fullscreen()
+	elif event.is_action_pressed("pause"):
+		match _screen:
+			Screen.PLAYING:
+				_pause()
+			Screen.PAUSED:
+				_resume()
+			Screen.CHARACTER_SELECT, Screen.INFO, Screen.HIGH_SCORES:
+				Sfx.play_ui_select()
+				_show_start()
+			_:
+				return
+	else:
+		return
+	get_viewport().set_input_as_handled()
 
 
 func _set_screen(screen: Screen) -> void:
@@ -64,10 +98,11 @@ func _set_screen(screen: Screen) -> void:
 	_start_screen.visible = screen == Screen.START
 	_character_select.visible = screen == Screen.CHARACTER_SELECT
 	_info_screen.visible = screen == Screen.INFO
+	_pause_screen.visible = screen == Screen.PAUSED
 	_level_up_screen.visible = screen == Screen.LEVEL_UP
 	_name_entry_screen.visible = screen == Screen.NAME_ENTRY
 	_high_scores_screen.visible = screen == Screen.HIGH_SCORES
-	var in_world := screen == Screen.PLAYING or screen == Screen.LEVEL_UP
+	var in_world := screen == Screen.PLAYING or screen == Screen.LEVEL_UP or screen == Screen.PAUSED
 	_hud.visible = in_world
 	_game.set_world_visible(in_world)
 
@@ -77,6 +112,7 @@ func _show_start() -> void:
 	_game.reset_background()
 	_start_screen.refresh(SaveData.get_selected_character())
 	_set_screen(Screen.START)
+	_start_screen.focus_default()
 
 
 func _on_start_action(id: String) -> void:
@@ -84,6 +120,7 @@ func _on_start_action(id: String) -> void:
 		"PlayButton":
 			_start_run()
 		"CharacterButton":
+			_character_select.present(SaveData.get_selected_character())
 			_set_screen(Screen.CHARACTER_SELECT)
 		"ScoresButton":
 			_last_rank = 0
@@ -103,6 +140,27 @@ func _start_run() -> void:
 	_set_screen(Screen.PLAYING)
 
 
+func _pause() -> void:
+	if _screen != Screen.PLAYING:
+		return
+	_game.stop()
+	Sfx.play_ui_select()
+	_set_screen(Screen.PAUSED)
+	_pause_screen.present()
+
+
+func _resume() -> void:
+	if _screen != Screen.PAUSED:
+		return
+	_set_screen(Screen.PLAYING)
+	_game.resume()
+
+
+func _give_up() -> void:
+	_set_screen(Screen.PLAYING)
+	_game.give_up()
+
+
 func _on_character_chosen(id: String) -> void:
 	SaveData.set_selected_character(id)
 	_show_start()
@@ -119,8 +177,8 @@ func _on_level_up(choices: Array) -> void:
 
 
 func _on_skill_chosen(skill: Dictionary) -> void:
-	_game.apply_skill(skill)
 	_set_screen(Screen.PLAYING)
+	_game.apply_skill(skill)
 
 
 func _on_run_over(stats: Dictionary) -> void:

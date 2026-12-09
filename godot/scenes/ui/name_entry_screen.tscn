@@ -1,6 +1,7 @@
-[gd_scene format=3 uid="uid://bp1st4chi0nameentry"]
+[gd_scene load_steps=3 format=3 uid="uid://bp1st4chi0nameentry"]
 
 [ext_resource type="Script" path="res://scripts/ui/name_entry_screen.gd" id="1_nameentry"]
+[ext_resource type="Texture2D" path="res://assets/icons/trophy.svg" id="2_trophy"]
 
 [node name="NameEntryScreen" type="Control"]
 layout_mode = 3
@@ -19,7 +20,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-color = Color(0, 0, 0, 0.75)
+color = Color(0.02, 0.04, 0.1, 0.7)
 
 [node name="Center" type="CenterContainer" parent="."]
 layout_mode = 1
@@ -32,33 +33,42 @@ mouse_filter = 2
 
 [node name="Column" type="VBoxContainer" parent="Center"]
 layout_mode = 2
-theme_override_constants/separation = 14
+theme_override_constants/separation = 12
 
 [node name="Title" type="Label" parent="Center/Column"]
 layout_mode = 2
+theme_type_variation = &"HeaderLabel"
+theme_override_colors/font_color = Color(0.97, 0.44, 0.44, 1)
+theme_override_font_sizes/font_size = 52
 text = "Cracked!"
 horizontal_alignment = 1
-theme_override_colors/font_color = Color(0.94, 0.27, 0.27, 1)
-theme_override_font_sizes/font_size = 48
 
-[node name="Summary" type="Label" parent="Center/Column"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(420, 120)
+[node name="Panel" type="PanelContainer" parent="Center/Column"]
+custom_minimum_size = Vector2(560, 0)
 layout_mode = 2
-horizontal_alignment = 1
-theme_override_font_sizes/font_size = 20
 
-[node name="NameEdit" type="LineEdit" parent="Center/Column"]
+[node name="Summary" type="MarginContainer" parent="Center/Column/Panel"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(360, 44)
 layout_mode = 2
-size_flags_horizontal = 4
-max_length = 20
+
+[node name="NameRow" type="HBoxContainer" parent="Center/Column"]
+layout_mode = 2
+theme_override_constants/separation = 10
+alignment = 1
+
+[node name="NameEdit" type="LineEdit" parent="Center/Column/NameRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(300, 50)
+layout_mode = 2
 placeholder_text = "Your name"
+max_length = 20
+select_all_on_focus = true
 
-[node name="SubmitButton" type="Button" parent="Center/Column"]
+[node name="SubmitButton" type="Button" parent="Center/Column/NameRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(240, 44)
+custom_minimum_size = Vector2(200, 50)
 layout_mode = 2
-size_flags_horizontal = 4
+theme_type_variation = &"AccentButton"
+theme_override_font_sizes/font_size = 20
 text = "Save score"
+icon = ExtResource("2_trophy")

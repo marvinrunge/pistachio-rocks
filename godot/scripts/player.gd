@@ -17,12 +17,14 @@ var is_half_shell := false
 var has_reinforced_shell := false
 var seismic_slam_ready := false
 var frozen := false
+var _ice_style: StyleBoxFlat
 
 var _seed_texture: Texture2D
 var _shell_left_texture: Texture2D
 var _shell_right_texture: Texture2D
 var _debris: Array[Dictionary] = []
 var _reform_progress := -1.0
+var _time := 0.0
 
 
 func _ready() -> void:
@@ -191,6 +193,17 @@ func break_shell() -> bool:
 	return false
 
 
+## Removes whatever shell is left in one go (lightning, fire). The reinforced
+## shell reward is kept for later, matching the web build.
+func strip_shell() -> void:
+	health = 0.0
+	if is_naked:
+		return
+	_spawn_debris(not is_half_shell, true)
+	is_half_shell = false
+	is_naked = true
+
+
 func _ground_top() -> float:
 	return Consts.GROUND_Y - shelled_size().y
 
@@ -222,6 +235,7 @@ func _spawn_debris(left: bool, right: bool) -> void:
 
 
 func _update_animations(delta: float) -> void:
+	_time += delta
 	for piece in _debris:
 		piece["velocity"].y += Consts.GRAVITY * 0.8 * delta
 		piece["position"] += piece["velocity"] * delta
@@ -244,6 +258,10 @@ func _draw() -> void:
 	var aspect := float(_shell_left_texture.get_width()) / float(_shell_left_texture.get_height())
 	var draw_size := Vector2(shelled.y * aspect, shelled.y)
 	var draw_origin := Vector2((shelled.x - draw_size.x) * 0.5, 0.0)
+
+	_draw_shadow(shelled)
+	if seismic_slam_ready:
+		_draw_slam_charge(shelled)
 
 	for piece in _debris:
 		draw_set_transform(to_local(piece["position"]), piece["rotation"], Vector2.ONE)
@@ -290,15 +308,44 @@ func _draw_shell_half(
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
+## A soft shadow on the ground that shrinks while the nut is in the air.
+func _draw_shadow(shelled: Vector2) -> void:
+	var height := maxf(0.0, _ground_top() - position.y)
+	var scale_ := clampf(1.0 - height / 220.0, 0.35, 1.0)
+	var center := Vector2(shelled.x * 0.5, Consts.GROUND_Y - position.y + 1.0)
+	var points := PackedVector2Array()
+	for i in 16:
+		var angle := TAU * i / 16.0
+		points.append(center + Vector2(cos(angle) * shelled.x * 0.55, sin(angle) * 4.0) * scale_)
+	draw_colored_polygon(points, Color(0, 0, 0, 0.22 * scale_))
+
+
+## Crackling sparks around the nut while a Seismic Slam is charged (web parity).
+func _draw_slam_charge(shelled: Vector2) -> void:
+	var center := shelled * 0.5
+	var radius := 42.0
+	draw_circle(center, radius + 6.0, Color(0.98, 0.75, 0.14, 0.08))
+	for i in 3:
+		var angle := TAU * i / 3.0 + _time * 6.0
+		var points := PackedVector2Array()
+		for j in 9:
+			var r := radius + (randf() - 0.5) * 14.0
+			points.append(center + Vector2(cos(angle), sin(angle)) * r)
+			angle += 0.18
+		draw_polyline(points, Color(0.98, 0.75, 0.14, 0.45), 5.0, true)
+		draw_polyline(points, Color8(254, 240, 138), 2.0, true)
+
+
 func _draw_ice_overlay(origin: Vector2, size: Vector2) -> void:
 	var padding := 5.0
 	var rect := Rect2(origin - Vector2(padding, padding), size + Vector2(padding, padding) * 2.0)
-	draw_rect(rect, Color(0.68, 0.85, 0.9, 0.6), true)
-	draw_rect(rect, Color(1, 1, 1, 0.8), false, 2.0)
-	draw_line(rect.position + Vector2(10, 10), rect.position + Vector2(20, 25), Color(1, 1, 1, 0.9), 1.0)
-	draw_line(
-		rect.position + rect.size - Vector2(15, 25),
-		rect.position + rect.size - Vector2(10, 10),
-		Color(1, 1, 1, 0.9),
-		1.0
-	)
+	if _ice_style == null:
+		_ice_style = StyleBoxFlat.new()
+		_ice_style.bg_color = Color(0.68, 0.87, 0.96, 0.55)
+		_ice_style.border_color = Color(1, 1, 1, 0.85)
+		_ice_style.set_border_width_all(2)
+		_ice_style.set_corner_radius_all(6)
+	draw_style_box(_ice_style, rect)
+	draw_line(rect.position + Vector2(7, 9), rect.position + Vector2(15, 24), Color(1, 1, 1, 0.9), 2.0, true)
+	draw_line(rect.position + Vector2(13, 8), rect.position + Vector2(17, 15), Color(1, 1, 1, 0.7), 1.5, true)
+	draw_line(rect.end - Vector2(14, 22), rect.end - Vector2(8, 9), Color(1, 1, 1, 0.8), 1.5, true)
