@@ -34,8 +34,6 @@ func _ready() -> void:
 ## Rebuilds the cards so the current choice is highlighted and focused.
 func present(selected_id: String) -> void:
 	Ui.clear_children(_grid)
-	var viewport := get_viewport_rect().size
-	_grid.columns = clampi(int((viewport.x - 40.0) / (CARD_SIZE.x + 12.0)), 2, 4)
 	%Progress.text = "%d / %d nuts unlocked" % [SaveData.unlocked_count(), Characters.LIST.size()]
 	var focus_target: Control = null
 	for character in Characters.LIST:
@@ -45,18 +43,25 @@ func present(selected_id: String) -> void:
 		if selected:
 			focus_target = card
 
-	# Scroll only when the grid does not fit, e.g. on a phone held upright.
-	var rows := ceili(Characters.LIST.size() / float(_grid.columns))
-	var grid_height := rows * CARD_SIZE.y + (rows - 1) * 12.0
-	var grid_width := _grid.columns * CARD_SIZE.x + (_grid.columns - 1) * 12.0
-	# The padding around the grid leaves room for the focus outline of the outer cards.
-	var padding := 2.0 * FocusScroll.PADDING
-	_scroll.custom_minimum_size = Vector2(grid_width + padding + 8.0, minf(grid_height + padding, viewport.y - 196.0))
+	fit(size if size.x > 0.0 else get_viewport_rect().size)
 	_scroll.scroll_vertical = 0
 
 	_show_info(Characters.get_by_id(selected_id))
 	if focus_target:
 		focus_target.grab_focus.call_deferred()
+
+
+## Lays the cards out for [param room] UI pixels (see `main.gd`): as many
+## columns as fit, scrolling only when the grid is taller than the room.
+func fit(room: Vector2) -> void:
+	_grid.columns = clampi(int((room.x - 40.0) / (CARD_SIZE.x + 12.0)), 2, 4)
+	var rows := ceili(Characters.LIST.size() / float(_grid.columns))
+	var grid_height := rows * CARD_SIZE.y + (rows - 1) * 12.0
+	var grid_width := _grid.columns * CARD_SIZE.x + (_grid.columns - 1) * 12.0
+	# The padding around the grid leaves room for the focus outline of the outer cards.
+	var padding := 2.0 * FocusScroll.PADDING
+	var height := maxf(CARD_SIZE.y * 0.75, room.y - 196.0)
+	_scroll.custom_minimum_size = Vector2(grid_width + padding + 8.0, minf(grid_height + padding, height))
 
 
 func _build_card(character: Dictionary, selected: bool) -> Button:

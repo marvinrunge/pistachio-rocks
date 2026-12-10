@@ -67,12 +67,13 @@ custom_minimum_size = Vector2(0, 6)
 layout_mode = 2
 mouse_filter = 2
 
-[node name="Buttons" type="VBoxContainer" parent="Center/Column"]
+[node name="Buttons" type="GridContainer" parent="Center/Column"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(340, 0)
 layout_mode = 2
 size_flags_horizontal = 4
-theme_override_constants/separation = 8
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 8
 
 [node name="PlayButton" type="Button" parent="Center/Column/Buttons"]
 unique_name_in_owner = true

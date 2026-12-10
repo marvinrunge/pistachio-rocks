@@ -3,6 +3,13 @@ extends Control
 
 signal action(id: String)
 
+## Below this many UI pixels of height the buttons form two columns and the
+## logo shrinks, so the menu can be drawn bigger on phones held sideways.
+const TALL_LAYOUT_HEIGHT := 680.0
+const LOGO_HEIGHT := 112.0
+const SHORT_LOGO_HEIGHT := 72.0
+const SHORT_BUTTON_WIDTH := 250.0
+
 @onready var _mute_button: Button = %MuteButton
 @onready var _fullscreen_button: Button = %FullscreenButton
 
@@ -10,6 +17,8 @@ signal action(id: String)
 func _ready() -> void:
 	for button in %Buttons.get_children():
 		if button is Button:
+			# Grid cells only stretch children that expand.
+			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			button.pressed.connect(_on_button_pressed.bind(button.name))
 	_mute_button.pressed.connect(_on_mute_pressed)
 	_fullscreen_button.pressed.connect(func():
@@ -26,6 +35,15 @@ func refresh(character_id: String) -> void:
 	%Logo.character_id = character_id
 	%VersionLabel.text = "v%s" % Consts.GAME_VERSION
 	_refresh_mute()
+
+
+## Lays the menu out for [param room] UI pixels (see `main.gd`).
+func fit(room: Vector2) -> void:
+	var short := room.y < TALL_LAYOUT_HEIGHT
+	%Buttons.columns = 2 if short else 1
+	%Logo.custom_minimum_size.y = SHORT_LOGO_HEIGHT if short else LOGO_HEIGHT
+	for button in %Buttons.get_children():
+		button.custom_minimum_size.x = SHORT_BUTTON_WIDTH if short else 0.0
 
 
 func focus_default() -> void:

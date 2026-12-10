@@ -995,7 +995,7 @@ func _begin_level_up() -> void:
 ## Follows the window width. When the window gets narrower, whatever is left
 ## beyond the new edge goes, and the nut is pulled back in.
 func _refresh_width() -> void:
-	var width := maxf(Consts.GAME_WIDTH, get_viewport_rect().size.x)
+	var width := maxf(Consts.MIN_FIELD_WIDTH, get_viewport_rect().size.x)
 	if width < _game_width:
 		for element in elements_root.get_children():
 			if element.position.x + element.size > width:

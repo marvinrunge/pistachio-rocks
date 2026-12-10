@@ -48,7 +48,7 @@ text = "Pick a skill to carry into the next month."
 horizontal_alignment = 1
 theme_override_font_sizes/font_size = 18
 
-[node name="Cards" type="HBoxContainer" parent="Center/Column"]
+[node name="Cards" type="BoxContainer" parent="Center/Column"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 20

@@ -12,6 +12,16 @@ const HIGHLIGHT := Color8(163, 230, 53)
 const STATUS_GOOD := Color8(163, 230, 53)
 const STATUS_INFO := Color(1, 1, 1, 0.7)
 const STATUS_ERROR := Color8(252, 165, 165)
+## Column widths: rank, name, input, nut, survived, score. Narrow rooms (an
+## upright phone) get the narrow set, where the nut shows only its portrait.
+const COLUMNS := [44.0, 220.0, 44.0, 130.0, 110.0, 80.0]
+const NARROW_COLUMNS := [36.0, 140.0, 36.0, 28.0, 84.0, 64.0]
+const COLUMN_GAP := 12.0
+const NARROW_COLUMN_GAP := 8.0
+## The full table with its panel is about 720 UI px wide.
+const NARROW_ROOM := 720.0
+const LIST_WIDTH := 640.0
+const NARROW_LIST_WIDTH := 440.0
 
 @onready var _rows: VBoxContainer = %Rows
 
@@ -25,6 +35,7 @@ var _show_post := false
 var _world: Dictionary = {}
 var _world_loading := false
 var _fetch_serial := 0
+var _narrow := false
 
 
 func _ready() -> void:
@@ -49,6 +60,20 @@ func _ready() -> void:
 
 
 ## Opens the screen from the menu.
+## Lays the table out for [param room] UI pixels (see `main.gd`): the list
+## shows as many rows as fit.
+func fit(room: Vector2) -> void:
+	var scroll: ScrollContainer = %Scroll
+	var column: Control = $Center/Column
+	_narrow = room.x < NARROW_ROOM
+	var width := NARROW_LIST_WIDTH if _narrow else LIST_WIDTH
+	scroll.custom_minimum_size.x = width
+	%Status.custom_minimum_size.x = width
+	_fit_rows()
+	var chrome := column.get_combined_minimum_size().y - scroll.custom_minimum_size.y
+	scroll.custom_minimum_size.y = clampf(room.y - chrome - 40.0, 200.0, 640.0)
+
+
 func present() -> void:
 	_local_rank = 0
 	_waiting_for_post = false
@@ -176,6 +201,7 @@ func _render_world() -> void:
 		_rows.add_child(gap)
 		var row := _build_row(own_rank, post["entry"], true)
 		_rows.add_child(row)
+		_fit_rows()
 		row.grab_focus.call_deferred()
 
 
@@ -227,20 +253,44 @@ func _show_table(entries: Array, highlight_index: int, shared_ranks: bool) -> vo
 		_rows.add_child(row)
 		if focus_target == null or i == highlight_index:
 			focus_target = row
+	_fit_rows()
 	# The list (a FocusScroll) brings the focused row into view, outline included.
 	focus_target.grab_focus.call_deferred()
 
 
 func _header() -> Control:
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
-	for cell in [["#", 44, HORIZONTAL_ALIGNMENT_RIGHT], ["Name", 220, 0], ["Input", 44, HORIZONTAL_ALIGNMENT_CENTER],
-			["Nut", 130, 0], ["Survived", 110, 0], ["Score", 80, HORIZONTAL_ALIGNMENT_RIGHT]]:
+	for cell in [["#", HORIZONTAL_ALIGNMENT_RIGHT], ["Name", 0], ["Input", HORIZONTAL_ALIGNMENT_CENTER],
+			["Nut", 0], ["Survived", 0], ["Score", HORIZONTAL_ALIGNMENT_RIGHT]]:
 		var label := Ui.label(cell[0], 14, Color(1, 1, 1, 0.5))
-		label.custom_minimum_size = Vector2(cell[1], 0)
-		label.horizontal_alignment = cell[2]
+		label.horizontal_alignment = cell[1]
+		label.clip_text = true
 		row.add_child(label)
 	return row
+
+
+## Sizes the table columns (and the details grid) for the room `fit` measured.
+func _fit_rows() -> void:
+	if _rows == null:
+		return
+	var widths: Array = NARROW_COLUMNS if _narrow else COLUMNS
+	for child in _rows.get_children():
+		if child is VBoxContainer and child.get_child_count() > 0 and child.get_child(0) is GridContainer:
+			# The details of a run (see `RunSummary`): two columns when narrow.
+			(child.get_child(0) as GridContainer).columns = 2 if _narrow else 4
+			continue
+		var row: HBoxContainer = child as HBoxContainer
+		if row == null and child is Button and child.get_child_count() > 0:
+			row = child.get_child(0) as HBoxContainer
+		if row == null or row.get_child_count() != widths.size():
+			continue
+		row.add_theme_constant_override("separation", int(NARROW_COLUMN_GAP if _narrow else COLUMN_GAP))
+		for i in widths.size():
+			(row.get_child(i) as Control).custom_minimum_size.x = widths[i]
+		var nut := row.get_child(3)
+		if nut is HBoxContainer and nut.get_child_count() > 1:
+			# The nut's name; its portrait stays.
+			(nut.get_child(1) as Control).visible = not _narrow
 
 
 func _build_row(rank: int, entry: Dictionary, highlight: bool) -> Button:
@@ -254,31 +304,29 @@ func _build_row(rank: int, entry: Dictionary, highlight: bool) -> Button:
 	var row := HBoxContainer.new()
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	row.add_theme_constant_override("separation", 12)
 	button.add_child(row)
 
 	var color := HIGHLIGHT if highlight else Color.WHITE
 	var rank_color: Color = MEDALS[rank - 1] if rank <= MEDALS.size() else color
-	row.add_child(_cell("%d." % rank, 44, rank_color, HORIZONTAL_ALIGNMENT_RIGHT))
-	row.add_child(_cell(str(entry.get("name", "Anonymous Nut")), 220, color))
+	row.add_child(_cell("%d." % rank, rank_color, HORIZONTAL_ALIGNMENT_RIGHT))
+	row.add_child(_cell(str(entry.get("name", "Anonymous Nut")), color))
 	row.add_child(_input_cell(str(entry.get("input", ""))))
 
 	var character := Characters.get_by_id(str(entry.get("character_id", Characters.DEFAULT_ID)))
 	var nut := HBoxContainer.new()
 	nut.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	nut.custom_minimum_size = Vector2(130, 0)
 	nut.add_theme_constant_override("separation", 6)
 	var portrait := NutPortrait.new()
 	portrait.character_id = character["id"]
 	portrait.custom_minimum_size = Vector2(22, 28)
 	nut.add_child(portrait)
-	nut.add_child(_cell(str(character["name"]), 100, color))
+	var nut_name := _cell(str(character["name"]), color)
+	nut_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	nut.add_child(nut_name)
 	row.add_child(nut)
 
-	row.add_child(_cell(
-		"Y%d M%d" % [int(entry.get("year", 0)), int(entry.get("month", 0))], 110, color
-	))
-	row.add_child(_cell(str(int(entry.get("score", 0))), 80, rank_color if rank <= 3 else color, HORIZONTAL_ALIGNMENT_RIGHT))
+	row.add_child(_cell("Y%d M%d" % [int(entry.get("year", 0)), int(entry.get("month", 0))], color))
+	row.add_child(_cell(str(int(entry.get("score", 0))), rank_color if rank <= 3 else color, HORIZONTAL_ALIGNMENT_RIGHT))
 	return button
 
 
@@ -286,7 +334,6 @@ func _build_row(rank: int, entry: Dictionary, highlight: bool) -> Button:
 func _input_cell(kind: String) -> Control:
 	var cell := CenterContainer.new()
 	cell.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	cell.custom_minimum_size = Vector2(44, 0)
 	if not RunSummary.input_name(kind).is_empty():
 		cell.add_child(Ui.icon_rect(kind, 22))
 	return cell
@@ -300,17 +347,13 @@ func _show_details(rank: int, entry: Dictionary) -> void:
 	_set_status("", STATUS_INFO)
 	Ui.clear_children(_rows)
 	_rows.add_child(RunSummary.build(entry))
+	_fit_rows()
 	%BackButton.grab_focus.call_deferred()
 
 
-func _cell(
-	text: String,
-	width: float,
-	color: Color,
-	alignment := HORIZONTAL_ALIGNMENT_LEFT
-) -> Label:
+## A table cell; `_fit_rows` sets its width.
+func _cell(text: String, color: Color, alignment := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
 	var label := Ui.label(text, 18, color)
-	label.custom_minimum_size = Vector2(width, 0)
 	label.horizontal_alignment = alignment
 	label.clip_text = true
 	label.size_flags_vertical = Control.SIZE_SHRINK_CENTER

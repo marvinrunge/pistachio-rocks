@@ -21,6 +21,13 @@ func _ready() -> void:
 
 
 ## `unlocked` lists the nuts this run unlocked; they are celebrated in a banner.
+## Lays the form out for [param room] UI pixels (see `main.gd`).
+func fit(room: Vector2) -> void:
+	var width := clampf(room.x - 40.0, 420.0, 560.0)
+	$Center/Column/Panel.custom_minimum_size.x = width
+	_name_edit.custom_minimum_size.x = width - 260.0
+
+
 func present(stats: Dictionary, unlocked: Array[String] = []) -> void:
 	Ui.clear_children(%Summary)
 	%Summary.add_child(RunSummary.build(stats))

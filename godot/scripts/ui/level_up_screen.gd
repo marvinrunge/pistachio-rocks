@@ -7,7 +7,7 @@ signal skill_chosen(skill: Dictionary)
 ## the month ended cannot pick a skill by accident.
 const INPUT_GRACE := 0.6
 
-@onready var _cards: HBoxContainer = %Cards
+@onready var _cards: BoxContainer = %Cards
 
 var _stats: NutStats
 var _photosynthesis_level := 0
@@ -15,6 +15,14 @@ var _photosynthesis_level := 0
 
 ## `stats` and `photosynthesis_level` let the cards show what a skill is worth
 ## for the nut that is playing.
+## Lays the cards out for [param room] UI pixels (see `main.gd`): side by
+## side, or one above the other on a narrow screen.
+func fit(room: Vector2) -> void:
+	_cards.vertical = false
+	_cards.vertical = _cards.get_combined_minimum_size().x + 40.0 > room.x
+	_cards.add_theme_constant_override("separation", 12 if _cards.vertical else 20)
+
+
 func present(month_counter: int, choices: Array, stats: NutStats = null, photosynthesis_level := 0) -> void:
 	%Title.text = "Month %d survived!" % month_counter
 	_stats = stats

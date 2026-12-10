@@ -39,6 +39,9 @@ The nut artwork is hand-drawn as SVG. The UI font is Fredoka (SIL Open Font Lice
 @onready var _level_up_screen: Control = %LevelUpScreen
 @onready var _name_entry_screen: Control = %NameEntryScreen
 @onready var _high_scores_screen: Control = %HighScoresScreen
+@onready var _screens: CanvasLayer = $Screens
+
+var _rotate_hint: RotateHint
 
 var _screen := Screen.START
 var _last_rank := 0
@@ -62,9 +65,11 @@ func _ready() -> void:
 	_name_entry_screen.name_submitted.connect(_on_name_submitted)
 	_high_scores_screen.back_pressed.connect(_show_start)
 
-	var rotate_hint := RotateHint.new()
-	rotate_hint.name = "RotateHint"
-	add_child(rotate_hint)
+	_rotate_hint = RotateHint.new()
+	_rotate_hint.name = "RotateHint"
+	add_child(_rotate_hint)
+	_rotate_hint.follow(_hud)
+	ScreenFit.changed.connect(_fit_screens)
 
 	_show_start()
 
@@ -110,6 +115,39 @@ func _set_screen(screen: Screen) -> void:
 	var in_world := screen == Screen.PLAYING or screen == Screen.LEVEL_UP or screen == Screen.PAUSED
 	_hud.visible = in_world
 	_game.set_world_visible(in_world)
+	if _rotate_hint:
+		_rotate_hint.active = screen == Screen.PLAYING
+	_fit_screens()
+
+
+## Draws the menus as big as the screen allows, up to the UI scale of
+## `screen_fit.gd`: the shown screen first lays itself out for the room it gets
+## at that scale ([code]fit(room)[/code]), and the scale shrinks if it still
+## does not fit.
+func _fit_screens() -> void:
+	var shown: Control = null
+	for child in _screens.get_children():
+		if child is Control and child.visible:
+			shown = child
+	var scale := ScreenFit.ui_scale
+	if shown:
+		for attempt in 2:
+			var room := ScreenFit.world_size / scale
+			if shown.has_method("fit"):
+				shown.fit(room)
+			scale = ScreenFit.fit_scale(_content_size(shown))
+	ScreenFit.apply(_screens, scale)
+	if shown and shown.has_method("fit"):
+		shown.fit(ScreenFit.world_size / scale)
+
+
+## The room the content of [param screen] needs, in UI pixels.
+static func _content_size(screen: Control) -> Vector2:
+	var need := Vector2.ZERO
+	for child in screen.get_children():
+		if child is Control and child.visible:
+			need = need.max(child.get_combined_minimum_size())
+	return need
 
 
 func _show_start() -> void:

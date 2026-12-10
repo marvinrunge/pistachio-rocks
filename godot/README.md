@@ -36,24 +36,27 @@ focus, `Enter` / bottom face button to confirm).
 ## Fair on every screen
 
 The play field always fills the screen, so a wide monitor or a phone in landscape
-shows a wider field than the classic 800 x 700 window. A run is still equally hard
-everywhere:
+shows a wider field than the classic 800 x 700 window, and a phone held upright a
+narrower one (600 px). A run is still equally hard everywhere:
 
-- **Same warning time.** The world is 700 px tall on every screen and anchored at
-  the top. Rocks appear at the top edge and fall the same 580 px (the speeds were
-  balanced for a 520 px sky and are scaled so a rock takes just as long). A phone held
-  upright shows more ground below the field, never more sky. The HUD moves onto that
-  ground, so the whole sky stays clear, and in the browser a note suggests turning the
-  phone sideways (`scripts/ui/rotate_hint.gd`). The apps are locked to landscape.
+- **Same warning time.** The sky is equally tall on every screen and the world is
+  anchored at the top. Rocks appear at the top edge and fall the same 580 px (the
+  speeds were balanced for a 520 px sky and are scaled so a rock takes just as long).
+  Only the lawn below the ground changes: phones held sideways show less of it, a
+  phone held upright more, never more sky. The HUD moves onto that ground, so the whole
+  sky stays clear, and in the browser a note suggests turning the phone sideways
+  (`scripts/ui/rotate_hint.gd`). The apps are locked to landscape.
 - **Same view of the sky.** The HUD is compact. In landscape it is a status bar along
-  the top plus the achievement badges on the lawn, where nothing falls. The calendar is
+  the top plus the achievement badges on the lawn, where nothing falls; when a phone
+  leaves too little lawn, the badges join the bar. The calendar is
   one season icon that fills up over the season's three months, with a pip per month
   and the year in a bubble (`scripts/ui/season_gauge.gd`). Each achievement is a round
   badge whose ring fills towards the next level, with the level in a bubble
   (`scripts/ui/achievement_badge.gd`).
 - **Same density.** Spawn rates, caps included, are tuned for 800 px and multiplied by
   `width / 800` (`game.gd`, `spawn_rates`). Every 800 px of a wide field is exactly as
-  busy as the classic window. Lightning scales the same way.
+  busy as the classic window, and the 600 px upright field gets three quarters of it.
+  Lightning scales the same way.
 - **Same Seismic Slam.** It smashes the rocks within 800 px around the nut (pushed
   back inside at a wall), shown by a ripple along the ground. On the classic field
   that is the whole screen.
@@ -69,6 +72,26 @@ sides, and touch, keyboard and gamepad play differently. Every run records the
 controls used most (`input`: keyboard, gamepad or touch) and the field width
 (`field_width`, rounded to 50 px). The high score lists show the controls as an icon,
 and a run's details show both.
+
+### Phones and small screens
+
+`scripts/screen_fit.gd` (autoload `ScreenFit`) sizes the world and the UI for the
+screen. Godot's `expand` stretch mode keeps a base size visible and adds the rest:
+
+- The base is 600 x 700, so the world is always at least 600 px wide and the classic
+  window and wider screens look as before. A phone held upright gets a 600 px wide
+  field, so it is drawn bigger and less of the screen is lawn.
+- On small screens (the shorter side is under 600 density-independent pixels, so
+  phones) the base is 600 x 640: the lawn below the ground is cut from 120 to 60 px and
+  everything on the field is drawn about 10 % bigger. The sky is never cut.
+- The HUD and the menus are scaled until one UI pixel is at least 0.85
+  density-independent pixels on screen (at most 1.6 times), and shrunk again when a
+  screen's content would not fit. Menus rearrange for small rooms: start buttons in
+  two columns or one, stacked skill cards, a narrow high score table and a two column
+  run summary.
+- The HUD picks one of three layouts (`hud.gd`): the status bar at the top with the
+  badges on the lawn; on phones held sideways the badges in the bar; on an upright
+  screen everything below the field, in two rows.
 
 ## Characters
 
@@ -141,6 +164,7 @@ scripts/       Gameplay logic
   floating_text_layer.gd Damage, heal and score popups
   main.gd                Screen state machine
   hud.gd                 In-game HUD (status bar, season gauge, badges, upright dock)
+  screen_fit.gd          World and UI size for the screen (autoload)
   sfx.gd                 Procedural sound synthesis (autoload)
   save_data.gd           Local settings and high scores (autoload)
   leaderboard.gd         World leaderboard client (autoload, see below)
@@ -166,22 +190,24 @@ checked on every frame, and the process exits with a non-zero code if one fails.
 Your local save file is restored afterwards. CI runs the test on every change
 (`.github/workflows/test.yml`) and also fails on any `SCRIPT ERROR` in the log.
 
-The focus test opens every screen in a landscape, a wide and an upright phone window,
-focuses each control that keyboard and gamepad players can reach and checks that its
-whole focus outline is visible. The theme draws the outline 3 px outside the control,
+The focus test opens every screen in a landscape and a wide window and on a phone
+held sideways and upright. It focuses each control that keyboard and gamepad players
+can reach and checks that its whole focus outline is visible. The theme draws the outline 3 px outside the control,
 so scroll lists use `FocusScroll` (`scripts/ui/focus_scroll.gd`): it scrolls the focused
 control into view with room for the outline, and the list content sits in a
 `MarginContainer` with `FocusScroll.PADDING` on every side.
 
 The fairness test checks the points of *Fair on every screen* in the classic window,
-16:9, 20:9 and an upright phone. It checks that:
+16:9, 20:9, a tall window and on a phone held sideways and upright. It checks that:
 
-- the sky is the same height in each;
+- the sky is the same height in each and the field at least 600 px wide; only phones
+  cut the lawn;
 - each 800 px stretch gets as many rocks and drops per second as the classic window
   (quiet months, the late-game cap and events);
 - a slam in the middle and at either wall smashes the same rocks;
-- the HUD keeps to its strip at the top and the lawn, and moves below the field
-  on the upright phone;
+- the HUD is drawn bigger on phones, keeps to its strip at the top and the lawn,
+  takes the badges into the bar on the phone held sideways, and moves below the field
+  on upright screens;
 - the turn-sideways note sits below the field and the HUD.
 
 It then starts itself again with `--fixed-fps` 30, 60 and 144 and plays the same

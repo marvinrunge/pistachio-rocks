@@ -19,35 +19,46 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 
-[node name="Top" type="HBoxContainer" parent="Root"]
-layout_mode = 1
-anchors_preset = 10
-anchor_right = 1.0
+[node name="Bar" type="VBoxContainer" parent="Root"]
+unique_name_in_owner = true
+layout_mode = 0
 offset_left = 10.0
 offset_top = 10.0
-offset_right = -10.0
+offset_right = 790.0
 offset_bottom = 90.0
-grow_horizontal = 2
 mouse_filter = 2
 theme_override_constants/separation = 10
 
-[node name="Left" type="PanelContainer" parent="Root/Top"]
+[node name="Row" type="HBoxContainer" parent="Root/Bar"]
+unique_name_in_owner = true
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 10
+
+[node name="Row2" type="HBoxContainer" parent="Root/Bar"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 10
+
+[node name="Left" type="PanelContainer" parent="Root/Bar/Row"]
 layout_mode = 2
 size_flags_vertical = 0
 mouse_filter = 2
 theme_type_variation = &"HudPanel"
 
-[node name="Column" type="VBoxContainer" parent="Root/Top/Left"]
+[node name="Column" type="VBoxContainer" parent="Root/Bar/Row/Left"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 6
 
-[node name="HealthRow" type="HBoxContainer" parent="Root/Top/Left/Column"]
+[node name="HealthRow" type="HBoxContainer" parent="Root/Bar/Row/Left/Column"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 8
 
-[node name="ShellIcon" type="TextureRect" parent="Root/Top/Left/Column/HealthRow"]
+[node name="ShellIcon" type="TextureRect" parent="Root/Bar/Row/Left/Column/HealthRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(26, 26)
 layout_mode = 2
@@ -56,7 +67,7 @@ texture = ExtResource("2_shell")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="HealthBar" type="ProgressBar" parent="Root/Top/Left/Column/HealthRow"]
+[node name="HealthBar" type="ProgressBar" parent="Root/Bar/Row/Left/Column/HealthRow"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(190, 24)
 layout_mode = 2
@@ -67,7 +78,7 @@ step = 0.01
 value = 20.0
 show_percentage = false
 
-[node name="HealthLabel" type="Label" parent="Root/Top/Left/Column/HealthRow/HealthBar"]
+[node name="HealthLabel" type="Label" parent="Root/Bar/Row/Left/Column/HealthRow/HealthBar"]
 unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 15
@@ -82,30 +93,33 @@ text = "20 / 20"
 horizontal_alignment = 1
 vertical_alignment = 1
 
-[node name="Status" type="HBoxContainer" parent="Root/Top/Left/Column"]
+[node name="Status" type="HFlowContainer" parent="Root/Bar/Row/Left/Column"]
 unique_name_in_owner = true
+custom_minimum_size = Vector2(220, 0)
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 10
+theme_override_constants/h_separation = 10
+theme_override_constants/v_separation = 4
 
-[node name="Calendar" type="PanelContainer" parent="Root/Top"]
+[node name="Calendar" type="PanelContainer" parent="Root/Bar/Row"]
+unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 0
 mouse_filter = 2
 theme_type_variation = &"HudPanel"
 
-[node name="Row" type="HBoxContainer" parent="Root/Top/Calendar"]
+[node name="Row" type="HBoxContainer" parent="Root/Bar/Row/Calendar"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 8
 
-[node name="SeasonGauge" type="Control" parent="Root/Top/Calendar/Row"]
+[node name="SeasonGauge" type="Control" parent="Root/Bar/Row/Calendar/Row"]
 unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
 script = ExtResource("6_gauge")
 
-[node name="EventIcon" type="TextureRect" parent="Root/Top/Calendar/Row"]
+[node name="EventIcon" type="TextureRect" parent="Root/Bar/Row/Calendar/Row"]
 unique_name_in_owner = true
 visible = false
 custom_minimum_size = Vector2(38, 38)
@@ -115,30 +129,30 @@ mouse_filter = 2
 expand_mode = 1
 stretch_mode = 5
 
-[node name="Spacer" type="Control" parent="Root/Top"]
+[node name="Spacer" type="Control" parent="Root/Bar/Row"]
 layout_mode = 2
 size_flags_horizontal = 3
 mouse_filter = 2
 
-[node name="Right" type="PanelContainer" parent="Root/Top"]
+[node name="Right" type="PanelContainer" parent="Root/Bar/Row"]
 custom_minimum_size = Vector2(150, 0)
 layout_mode = 2
 size_flags_vertical = 0
 mouse_filter = 2
 theme_type_variation = &"HudPanel"
 
-[node name="Column" type="VBoxContainer" parent="Root/Top/Right"]
+[node name="Column" type="VBoxContainer" parent="Root/Bar/Row/Right"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 2
 
-[node name="ScoreRow" type="HBoxContainer" parent="Root/Top/Right/Column"]
+[node name="ScoreRow" type="HBoxContainer" parent="Root/Bar/Row/Right/Column"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 6
 alignment = 2
 
-[node name="StarIcon" type="TextureRect" parent="Root/Top/Right/Column/ScoreRow"]
+[node name="StarIcon" type="TextureRect" parent="Root/Bar/Row/Right/Column/ScoreRow"]
 custom_minimum_size = Vector2(26, 26)
 layout_mode = 2
 size_flags_vertical = 4
@@ -147,7 +161,7 @@ texture = ExtResource("3_star")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="ScoreLabel" type="Label" parent="Root/Top/Right/Column/ScoreRow"]
+[node name="ScoreLabel" type="Label" parent="Root/Bar/Row/Right/Column/ScoreRow"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"HeaderLabel"
@@ -156,13 +170,13 @@ theme_override_constants/outline_size = 6
 text = "0"
 horizontal_alignment = 2
 
-[node name="RocksRow" type="HBoxContainer" parent="Root/Top/Right/Column"]
+[node name="RocksRow" type="HBoxContainer" parent="Root/Bar/Row/Right/Column"]
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 6
 alignment = 2
 
-[node name="RockIcon" type="TextureRect" parent="Root/Top/Right/Column/RocksRow"]
+[node name="RockIcon" type="TextureRect" parent="Root/Bar/Row/Right/Column/RocksRow"]
 custom_minimum_size = Vector2(18, 18)
 layout_mode = 2
 size_flags_vertical = 4
@@ -171,14 +185,14 @@ texture = ExtResource("4_rock")
 expand_mode = 1
 stretch_mode = 5
 
-[node name="RocksLabel" type="Label" parent="Root/Top/Right/Column/RocksRow"]
+[node name="RocksLabel" type="Label" parent="Root/Bar/Row/Right/Column/RocksRow"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_font_sizes/font_size = 15
 text = "0 smashed"
 horizontal_alignment = 2
 
-[node name="PauseButton" type="Button" parent="Root/Top"]
+[node name="PauseButton" type="Button" parent="Root/Bar/Row"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(52, 52)
 layout_mode = 2

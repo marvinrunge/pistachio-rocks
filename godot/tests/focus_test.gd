@@ -6,8 +6,11 @@ extends SceneTree
 ##     godot --headless --path godot -s res://tests/focus_test.gd
 
 const SAVE_PATH := "user://savegame.cfg"
-## Landscape (the base size), wide, and a phone held upright.
-const WINDOWS: Array[Vector2i] = [Vector2i(800, 700), Vector2i(1280, 720), Vector2i(390, 844)]
+## Landscape (the base size), wide, and a phone held sideways and upright (at
+## one screen pixel per density-independent pixel, so the UI is scaled up).
+const WINDOWS: Array[Vector2i] = [
+	Vector2i(800, 700), Vector2i(1280, 720), Vector2i(844, 390), Vector2i(390, 844),
+]
 ## Rounding of half a pixel is fine.
 const TOLERANCE := 0.5
 
@@ -23,6 +26,7 @@ var _save_backup := PackedByteArray()
 func _initialize() -> void:
 	_backup_save()
 	root.get_node("Leaderboard").base_url = ""
+	root.get_node("ScreenFit").dp_override = 1.0
 	_main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(_main)
 	_game = _main.get_node("Game")

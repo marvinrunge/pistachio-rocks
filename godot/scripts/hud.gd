@@ -2,26 +2,34 @@ class_name Hud
 extends CanvasLayer
 ## In-game heads-up display.
 ##
-## Kept small so the sky stays clear: the status bar runs along the top and the
-## achievement badges sit on the lawn at the bottom left, where nothing falls.
-## A screen held upright with room below the play field gets the whole HUD
-## there instead (the dock), leaving all of the sky to the game.
+## Kept small so the sky stays clear, and drawn bigger on small screens (see
+## `screen_fit.gd`). It is laid out in one of three ways:
+## - classic: the status bar along the top and the achievement badges on the
+##   lawn at the bottom left, where nothing falls;
+## - compact: the badges join the status bar, when the screen cuts the lawn too
+##   short for them (phones held sideways);
+## - dock: the whole HUD sits on the ground below the play field, leaving all
+##   of the sky to the game, when a screen held upright has room for it.
 
 signal pause_pressed
+## The HUD moved; see [method dock_bottom].
+signal layout_changed
+
+enum Layout { CLASSIC, COMPACT, DOCK }
 
 const TOAST_LIFESPAN := 3.0
 const HEALTH_COLORS := [Color8(239, 68, 68), Color8(250, 204, 21), Color8(74, 222, 128)]
 const MARGIN := 10.0
-## Height of the status bar, the row of status chips included.
-const BAR_HEIGHT := 80.0
-const BADGE_GAP := 10.0
-## Room the dock takes below the play field.
-const DOCK_HEIGHT := MARGIN + BAR_HEIGHT + BADGE_GAP + AchievementBadge.SIZE + MARGIN
 
 @onready var _health_bar: ProgressBar = %HealthBar
 @onready var _health_label: Label = %HealthLabel
-@onready var _status: HBoxContainer = %Status
-@onready var _top: HBoxContainer = $Root/Top
+@onready var _status: Container = %Status
+@onready var _root: Control = $Root
+@onready var _bar: VBoxContainer = %Bar
+@onready var _row: HBoxContainer = %Row
+@onready var _row2: HBoxContainer = %Row2
+@onready var _calendar: Control = %Calendar
+@onready var _spacer: Control = $Root/Bar/Row/Spacer
 @onready var _season_gauge: SeasonGauge = %SeasonGauge
 @onready var _event_icon: TextureRect = %EventIcon
 @onready var _score_label: Label = %ScoreLabel
@@ -38,9 +46,15 @@ var _badge_by_id: Dictionary = {}
 var _time := 0.0
 var _event := ""
 var _warning_event := ""
+var _layout_kind := Layout.CLASSIC
+## The ScreenFit autoload, looked up so tests can load this class before the
+## autoloads exist.
+var _fit: Node
+var _scale := 1.0
 
 
 func _ready() -> void:
+	_fit = get_node("/root/ScreenFit")
 	_health_fill = _health_bar.get_theme_stylebox("fill").duplicate()
 	_health_bar.add_theme_stylebox_override("fill", _health_fill)
 	%PauseButton.pressed.connect(func(): pause_pressed.emit())
@@ -49,34 +63,116 @@ func _ready() -> void:
 		widget.visible = false
 		_status.add_child(widget)
 		_chips[chip[0]] = widget
-	get_viewport().size_changed.connect(_layout)
+	_fit.changed.connect(_layout)
+	_bar.minimum_size_changed.connect(_on_bar_resized)
 	_layout()
 
 
-## True when the screen leaves room for the whole HUD below the play field.
-static func docked(visible_size: Vector2) -> bool:
-	return visible_size.y - Consts.GAME_HEIGHT >= DOCK_HEIGHT
-
-
-## Room the HUD takes below the play field on a screen of this size.
-static func dock_height(visible_size: Vector2) -> float:
-	return DOCK_HEIGHT if docked(visible_size) else 0.0
+func layout() -> Layout:
+	return _layout_kind
 
 
 func is_docked() -> bool:
-	return docked(get_viewport().get_visible_rect().size)
+	return _layout_kind == Layout.DOCK
+
+
+## How much bigger than a world pixel the HUD is drawn.
+func ui_scale() -> float:
+	return _scale
+
+
+## Bottom of the HUD in world pixels when it is docked below the field,
+## otherwise the bottom of the field.
+func dock_bottom() -> float:
+	if _layout_kind != Layout.DOCK:
+		return Consts.GAME_HEIGHT
+	return (_bar.position.y + _bar.get_combined_minimum_size().y + MARGIN) * _scale
+
+
+## Screen rectangle (world pixels) of the status bar and of the badges.
+func bar_rect() -> Rect2:
+	return _screen_rect(_bar.position, _bar_size())
+
+
+func badges_rect() -> Rect2:
+	return _screen_rect(_badges.global_position, _badges.get_combined_minimum_size())
+
+
+func _screen_rect(at: Vector2, extent: Vector2) -> Rect2:
+	return Rect2(at * _scale, extent * _scale)
+
+
+func _bar_size() -> Vector2:
+	return Vector2(maxf(_bar.size.x, _bar.get_combined_minimum_size().x), _bar.get_combined_minimum_size().y)
 
 
 func _layout() -> void:
-	var view := get_viewport().get_visible_rect().size
+	var world: Vector2 = _fit.world_size
+	var wanted: float = _fit.ui_scale
+	# Dock below the field when the ground there holds the whole HUD.
+	_arrange(Layout.DOCK)
+	var dock_scale := _width_fit(wanted, world)
+	var dock_height := (_bar.get_combined_minimum_size().y + MARGIN * 2.0) * dock_scale
+	if world.y - Consts.GAME_HEIGHT >= dock_height:
+		_apply(Layout.DOCK, dock_scale, world)
+		return
+	# Otherwise the badges go on the lawn, or into the bar if it is too short.
+	_arrange(Layout.CLASSIC)
+	var scale := _width_fit(wanted, world)
+	var lawn := world.y - Consts.GROUND_Y
+	if lawn >= (AchievementBadge.SIZE + MARGIN * 2.0) * scale:
+		_apply(Layout.CLASSIC, scale, world)
+	else:
+		_arrange(Layout.COMPACT)
+		_apply(Layout.COMPACT, _width_fit(wanted, world), world)
+
+
+## Puts the calendar and the badges where [param kind] wants them.
+func _arrange(kind: Layout) -> void:
+	match kind:
+		Layout.DOCK:
+			_move(_calendar, _row2, 0)
+			_move(_badges, _row2, 1)
+		Layout.COMPACT:
+			_move(_calendar, _row, 1)
+			_move(_badges, _row, 2)
+		_:
+			_move(_calendar, _row, 1)
+			_move(_badges, _root, -1)
+	_row2.visible = kind == Layout.DOCK
+
+
+func _move(node: Control, parent: Node, index: int) -> void:
+	if node.get_parent() != parent:
+		node.reparent(parent, false)
+	if index >= 0:
+		parent.move_child(node, index)
+
+
+## The wanted scale, or less if the bar would not fit across the screen.
+func _width_fit(wanted: float, world: Vector2) -> float:
+	var need := _bar.get_combined_minimum_size().x + MARGIN * 2.0
+	return clampf(minf(wanted, world.x / need), _fit.MIN_UI_SCALE, maxf(wanted, _fit.MIN_UI_SCALE))
+
+
+func _apply(kind: Layout, scale: float, world: Vector2) -> void:
+	_layout_kind = kind
+	_scale = scale
+	_fit.apply(self, scale)
+	var room := world / scale
 	var top := MARGIN
-	var badges_y := view.y - MARGIN - AchievementBadge.SIZE
-	if docked(view):
-		top = Consts.GAME_HEIGHT + MARGIN
-		badges_y = top + BAR_HEIGHT + BADGE_GAP
-	_top.offset_top = top
-	_top.offset_bottom = top + BAR_HEIGHT
-	_badges.position = Vector2(MARGIN, badges_y)
+	if kind == Layout.DOCK:
+		top = Consts.GAME_HEIGHT / scale + MARGIN
+	_bar.position = Vector2(MARGIN, top)
+	_bar.size = Vector2(room.x - MARGIN * 2.0, 0.0)
+	if kind == Layout.CLASSIC:
+		_badges.position = Vector2(MARGIN, room.y - MARGIN - AchievementBadge.SIZE)
+	layout_changed.emit()
+
+
+func _on_bar_resized() -> void:
+	if _layout_kind == Layout.DOCK:
+		layout_changed.emit()
 
 
 func _process(delta: float) -> void:
@@ -161,7 +257,7 @@ func show_achievement(entry: Dictionary) -> void:
 
 
 func _set_chip(key: String, shown: bool, text: String) -> void:
-	var chip: HBoxContainer = _chips[key]
+	var chip: Control = _chips[key]
 	chip.visible = shown
 	if shown:
 		chip.get_node("Text").text = text

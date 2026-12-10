@@ -1,0 +1,129 @@
+extends Node
+## Fits the world and the UI to the screen (autoload `ScreenFit`).
+##
+## The world: the window shows the play field at the largest size that still
+## shows all of its sky. Landscape screens show the full 700 px height and as
+## much width as their shape gives (at least 800 px on an 8:7 window or
+## wider). Upright and near-square screens show a field at least
+## [constant MIN_FIELD_WIDTH] px wide, so on a phone held upright the nut, the
+## rocks and the HUD are bigger and less of the screen is lawn. Phones held
+## sideways cut the bottom of the lawn ([constant SMALL_SCREEN_HEIGHT]): the
+## sky stays whole and everything gets bigger. The width a run is played on is
+## reported with it (see `game.gd`).
+##
+## The UI: on small screens the HUD and the menus are drawn bigger, by up to
+## [member ui_scale], so that one UI pixel is about [constant UI_TARGET_DP]
+## density-independent pixels. Each layer uses as much of that as fits
+## ([method fit_scale]).
+
+signal changed
+
+## Narrowest play field, on screens held upright.
+const MIN_FIELD_WIDTH := Consts.MIN_FIELD_WIDTH
+## Visible world height on small screens in landscape: the whole sky and 60 px
+## of lawn instead of 120.
+const SMALL_SCREEN_HEIGHT := Consts.GROUND_Y + 60.0
+## A screen whose short side is below this many density-independent pixels
+## (CSS pixels on the web) is a phone.
+const SMALL_SCREEN_DP := 600.0
+## Wanted size of one UI pixel in density-independent pixels.
+const UI_TARGET_DP := 0.85
+const MAX_UI_SCALE := 1.6
+## A layer is never drawn smaller than this, even if it does not fit.
+const MIN_UI_SCALE := 0.6
+## Room kept free around a fitted layer's content.
+const FIT_MARGIN := 12.0
+
+## Density-independent pixels per screen pixel; tests set it, 0 asks the screen.
+var dp_override := 0.0
+## Visible part of the world, in world pixels.
+var world_size := Vector2(Consts.GAME_WIDTH, Consts.GAME_HEIGHT)
+## How much bigger than a world pixel the UI may be drawn.
+var ui_scale := 1.0
+var small_screen := false
+
+var _refreshing := false
+
+
+func _ready() -> void:
+	get_tree().root.size_changed.connect(refresh)
+	refresh()
+
+
+## Density-independent pixels per physical pixel of the screen.
+static func dp_per_pixel() -> float:
+	var scale := DisplayServer.screen_get_scale()
+	var result := 1.0 / scale if scale > 0.0 else 1.0
+	if scale <= 1.0 and (OS.has_feature("windows") or OS.has_feature("linuxbsd")):
+		# Windows and X11 report the scale as a DPI instead.
+		var dpi := DisplayServer.screen_get_dpi()
+		if dpi > 0:
+			result = 96.0 / dpi
+	return clampf(result, 0.2, 2.0)
+
+
+static func is_small(pixels: Vector2, dp: float) -> bool:
+	return minf(pixels.x, pixels.y) * dp < SMALL_SCREEN_DP
+
+
+## The base size the window stretches: its shape decides which side grows.
+static func world_base(pixels: Vector2, dp: float) -> Vector2:
+	var height := SMALL_SCREEN_HEIGHT if is_small(pixels, dp) else Consts.GAME_HEIGHT
+	return Vector2(MIN_FIELD_WIDTH, height)
+
+
+## Visible world size for a window of [param pixels] screen pixels.
+static func world_size_for(pixels: Vector2, dp: float) -> Vector2:
+	var base := world_base(pixels, dp)
+	var aspect := pixels.x / maxf(pixels.y, 1.0)
+	if aspect >= base.x / base.y:
+		return Vector2(base.y * aspect, base.y)
+	return Vector2(base.x, base.x / aspect)
+
+
+## The largest wanted UI scale for a window of [param pixels] screen pixels.
+static func ui_scale_for(pixels: Vector2, dp: float) -> float:
+	var world := world_size_for(pixels, dp)
+	var dp_per_world_pixel := pixels.y / world.y * dp
+	return clampf(UI_TARGET_DP / dp_per_world_pixel, 1.0, MAX_UI_SCALE)
+
+
+func refresh() -> void:
+	if _refreshing:
+		return
+	_refreshing = true
+	var window := get_tree().root
+	var pixels := Vector2(window.size)
+	if pixels.x > 0.0 and pixels.y > 0.0:
+		var dp := dp_override if dp_override > 0.0 else dp_per_pixel()
+		small_screen = is_small(pixels, dp)
+		var base := Vector2i(world_base(pixels, dp).round())
+		if window.content_scale_size != base:
+			window.content_scale_size = base
+		world_size = window.get_visible_rect().size
+		ui_scale = ui_scale_for(pixels, dp)
+	_refreshing = false
+	changed.emit()
+
+
+## Scale for a UI layer whose content needs [param content] UI pixels: up to
+## [member ui_scale], as far as it fits [param room] world pixels.
+func fit_scale(content: Vector2, room: Vector2 = Vector2.ZERO) -> float:
+	if room == Vector2.ZERO:
+		room = world_size
+	var free := room - Vector2.ONE * FIT_MARGIN * 2.0
+	var fit := minf(free.x / maxf(content.x, 1.0), free.y / maxf(content.y, 1.0))
+	return clampf(minf(ui_scale, fit), MIN_UI_SCALE, maxf(ui_scale, MIN_UI_SCALE))
+
+
+## Draws [param layer] at [param scale] and sizes its full-screen controls to
+## the visible area in the layer's own (scaled) pixels.
+func apply(layer: CanvasLayer, scale: float) -> void:
+	layer.scale = Vector2(scale, scale)
+	var size := world_size / scale
+	for child in layer.get_children():
+		var control := child as Control
+		if control and control.get_meta(&"fill_screen", true):
+			control.set_anchors_preset(Control.PRESET_TOP_LEFT)
+			control.position = Vector2.ZERO
+			control.size = size

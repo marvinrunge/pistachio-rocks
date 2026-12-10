@@ -3,15 +3,19 @@ extends SceneTree
 ##
 ##     godot --headless --path godot -s res://tests/fairness_test.gd
 ##
-## Screen shapes (the classic 8:7 window, 16:9, 20:9 and a phone held upright):
+## Screen shapes (the classic 8:7 window, 16:9, 20:9, a tall window, and a
+## phone held sideways and upright):
 ## - the sky above the ground is equally tall, so a rock is seen equally early;
+##   phones held sideways only lose part of the lawn below the ground;
 ## - every 800 px stretch gets as many rocks and drops per second as the
-##   classic window, in quiet months, late months and during events;
+##   classic window, in quiet months, late months and during events, and a
+##   narrower upright field just as many per pixel;
 ## - a Seismic Slam smashes the same number of rocks, in the middle and at
-##   either wall.
+##   either wall;
+## - the HUD keeps to a strip at the top and the lawn, or sits below the field.
 ##
 ## Phones held upright in the browser get a note to turn sideways; it sits on
-## the ground below the field.
+## the ground below the field and the HUD.
 ##
 ## Frame rates: the test starts itself again with `--fixed-fps` 30, 60 and 144
 ## (`-- --replay`) and plays the same seeded, scripted run each time. Score,
@@ -19,10 +23,12 @@ extends SceneTree
 
 const ElementScript := preload("res://scripts/element.gd")
 
-## Window sizes. At this scale the play field is 800, 1244 and 1556 px wide,
-## and 800 px wide with extra ground below when the phone is held upright.
+## Window sizes, at one screen pixel per density-independent pixel. The play
+## field is 800, 1244 and 1556 px wide, 600 px wide with ground below on the
+## tall window, and the last two are a phone (412 dp across).
 const WINDOWS: Array[Vector2i] = [
-	Vector2i(800, 700), Vector2i(1244, 700), Vector2i(1556, 700), Vector2i(800, 1731)
+	Vector2i(800, 700), Vector2i(1244, 700), Vector2i(1556, 700), Vector2i(800, 1731),
+	Vector2i(915, 412), Vector2i(412, 915),
 ]
 const FRAME_RATES := [30, 60, 144]
 const REPLAY_ARGUMENT := "--replay"
@@ -42,11 +48,12 @@ const STRETCH_TOLERANCE := 0.05
 ## Jump apex with steps of 1/60 s: 600² / (2 · 1500) - 600 / 60 / 2.
 const JUMP_HEIGHT := 115.0
 const SLAM_ROCK_SPACING := 40.0
-const SLAM_ROCKS := 20
 
 var _game: Node2D
 var _hint: RotateHint
 var _hud: Hud
+## The ScreenFit autoload (autoloads are no global names in a main loop script).
+var _fit: Node
 var _failures := PackedStringArray()
 var _checks := 0
 ## Per [month, event]: rocks and drops per second on the classic field.
@@ -54,8 +61,10 @@ var _baseline: Dictionary = {}
 
 
 func _initialize() -> void:
-	# Hermetic: no network access.
+	# Hermetic: no network access, and the same screen density everywhere.
 	root.get_node("Leaderboard").base_url = ""
+	_fit = root.get_node("ScreenFit")
+	_fit.dp_override = 1.0
 	_game = load("res://scenes/game.tscn").instantiate()
 	root.add_child(_game)
 	if REPLAY_ARGUMENT in OS.get_cmdline_user_args():
@@ -70,6 +79,7 @@ func _run() -> void:
 	root.add_child(_hint)
 	_hud = load("res://scenes/ui/hud.tscn").instantiate()
 	root.add_child(_hud)
+	_hint.follow(_hud)
 	await process_frame
 	for window in WINDOWS:
 		root.size = window
@@ -78,6 +88,7 @@ func _run() -> void:
 		var label := "%dx%d" % [window.x, window.y]
 		_check_field(window, label)
 		_hud.refresh(_game)
+		await process_frame
 		await process_frame
 		_check_hud(window, label)
 		_check_hint(window, label)
@@ -101,35 +112,49 @@ func _run() -> void:
 func _check_field(window: Vector2i, label: String) -> void:
 	_game.start_run(Characters.DEFAULT_ID, 1)
 	_game.stop()
-	var expected_width := maxf(Consts.GAME_WIDTH, Consts.GAME_HEIGHT * window.x / float(window.y))
-	_expect(absf(_game._game_width - expected_width) < 1.0,
-		"%s: the field is %.0f px wide (got %.0f)" % [label, expected_width, _game._game_width])
+	var expected: Vector2 = _fit.world_size_for(Vector2(window), 1.0)
+	_expect(absf(_game._game_width - expected.x) < 1.0,
+		"%s: the field is %.0f px wide (got %.0f)" % [label, expected.x, _game._game_width])
+	_expect(_game._game_width >= _fit.MIN_FIELD_WIDTH - 0.5, "%s: the field is at least 600 px wide" % label)
 	# The world is anchored at the top: no screen shows sky above y = 0, so the
 	# warning time before a rock lands is the same everywhere.
 	var top: Vector2 = _game.get_viewport().get_canvas_transform().affine_inverse() * Vector2.ZERO
 	_expect(is_zero_approx(top.y), "%s: the top of the screen is the top of the sky (y = %.1f)" % [label, top.y])
-	_expect(_game.get_viewport_rect().size.y >= Consts.GAME_HEIGHT - 0.5, "%s: the whole ground is visible" % label)
+	var shown: float = _game.get_viewport_rect().size.y
+	var phone: bool = _fit.is_small(Vector2(window), 1.0)
+	_expect(shown >= (_fit.SMALL_SCREEN_HEIGHT if phone else Consts.GAME_HEIGHT) - 0.5,
+		"%s: the %s is visible (%.0f px)" % [label, "sky and some lawn" if phone else "whole ground", shown])
 
 
 ## The HUD covers no more of the sky on one screen than on another: the
-## status bar takes the same strip at the top and the badges sit on the lawn,
-## where nothing falls. With room below the field, all of it moves there.
+## status bar keeps to a strip at the top and the badges sit on the lawn, where
+## nothing falls, or join the bar when a phone cuts the lawn short. With room
+## below the field, all of it moves there. Phones draw it bigger.
 func _check_hud(window: Vector2i, label: String) -> void:
 	var view := _game.get_viewport_rect().size
-	var bar: Rect2 = _hud.get_node("Root/Top").get_global_rect()
-	var badges: Rect2 = _hud.get_node("%Badges").get_global_rect()
+	var bar: Rect2 = _hud.bar_rect()
+	var badges: Rect2 = _hud.badges_rect()
+	var screen := Rect2(Vector2.ZERO, view).grow(0.5)
 	_expect(_hud.get_node("%Badges").get_child_count() == 3, "%s: one badge per achievement" % label)
-	_expect(badges.end.y <= view.y and badges.end.x <= view.x, "%s: the badges are on screen (%s)" % [label, badges])
-	var upright := window.y > window.x
-	_expect(_hud.is_docked() == upright, "%s: the HUD is %s" % [label, "below the field" if upright else "on the field"])
-	if _hud.is_docked():
-		_expect(bar.position.y >= Consts.GAME_HEIGHT, "%s: the status bar is below the field (%s)" % [label, bar])
-		_expect(badges.position.y >= bar.end.y, "%s: the badges are below the status bar" % label)
-		_expect(badges.end.y <= Consts.GAME_HEIGHT + Hud.DOCK_HEIGHT, "%s: the dock is %.0f px tall" % [label, Hud.DOCK_HEIGHT])
-	else:
-		_expect(is_equal_approx(bar.position.y, Hud.MARGIN) and bar.end.y <= Hud.MARGIN + Hud.BAR_HEIGHT + 0.5,
-			"%s: the status bar keeps to its strip at the top (%s)" % [label, bar])
-		_expect(badges.position.y >= Consts.GROUND_Y, "%s: the badges sit on the lawn (%s)" % [label, badges])
+	_expect(screen.encloses(bar) and screen.encloses(badges), "%s: the HUD is on screen (%s, %s)" % [label, bar, badges])
+	var phone: bool = _fit.is_small(Vector2(window), 1.0)
+	_expect((_hud.ui_scale() > 1.15) == phone, "%s: the HUD is drawn %s (x%.2f)" % [label, "bigger" if phone else "at its size", _hud.ui_scale()])
+	var expected: int = Hud.Layout.CLASSIC
+	if window.y > window.x:
+		expected = Hud.Layout.DOCK
+	elif phone:
+		expected = Hud.Layout.COMPACT
+	_expect(_hud.layout() == expected, "%s: HUD layout %d (got %d)" % [label, expected, _hud.layout()])
+	match _hud.layout():
+		Hud.Layout.DOCK:
+			_expect(bar.position.y >= Consts.GAME_HEIGHT, "%s: the HUD is below the field (%s)" % [label, bar])
+			_expect(bar.encloses(badges), "%s: the badges are part of the dock" % label)
+		Hud.Layout.COMPACT:
+			_expect(bar.end.y <= Consts.GROUND_Y * 0.25, "%s: the status bar keeps to a strip at the top (%s)" % [label, bar])
+			_expect(bar.encloses(badges), "%s: the badges join the status bar" % label)
+		_:
+			_expect(bar.end.y <= Consts.GROUND_Y * 0.25, "%s: the status bar keeps to a strip at the top (%s)" % [label, bar])
+			_expect(badges.position.y >= Consts.GROUND_Y, "%s: the badges sit on the lawn (%s)" % [label, badges])
 
 
 func _check_hint(window: Vector2i, label: String) -> void:
@@ -137,7 +162,7 @@ func _check_hint(window: Vector2i, label: String) -> void:
 	_expect(_hint.is_shown() == upright, "%s: the turn-sideways note is %s" % [label, "shown" if upright else "hidden"])
 	if upright:
 		var rect := _hint.panel_rect()
-		var below := Consts.GAME_HEIGHT + Hud.dock_height(Vector2(window))
+		var below := _hud.dock_bottom()
 		_expect(rect.position.y >= below and rect.end.y <= _game.get_viewport_rect().size.y,
 			"%s: the note sits on the ground below the field and the HUD (%s)" % [label, rect])
 	_expect(not RotateHint.applies(Vector2(800, 1731), false), "the note is only for touch screens in the browser")
@@ -157,6 +182,7 @@ func _check_spawns(label: String) -> void:
 		_game.current_event = event
 		var rocks := 0
 		var rocks_in_stretch := 0
+		var stretch_width := minf(Consts.GAME_WIDTH, width)
 		var drops := 0
 		var spawn_heights_ok := true
 		for step in SAMPLE_SECONDS * 60:
@@ -168,7 +194,7 @@ func _check_spawns(label: String) -> void:
 					spawn_heights_ok = false
 				if element.is_hazard():
 					rocks += 1
-					if element.hitbox().get_center().x < Consts.GAME_WIDTH:
+					if element.hitbox().get_center().x < stretch_width:
 						rocks_in_stretch += 1
 				else:
 					drops += 1
@@ -186,7 +212,7 @@ func _check_spawns(label: String) -> void:
 		var per_stretch := {
 			"rocks": rocks_per_second / stretches,
 			"drops": drops_per_second / stretches,
-			"stretch": rocks_in_stretch / float(SAMPLE_SECONDS),
+			"stretch": rocks_in_stretch / float(SAMPLE_SECONDS) / (stretch_width / Consts.GAME_WIDTH),
 		}
 		if not _baseline.has(key):
 			_baseline[key] = per_stretch
@@ -194,7 +220,7 @@ func _check_spawns(label: String) -> void:
 		var base: Dictionary = _baseline[key]
 		_expect_close(per_stretch["rocks"], base["rocks"], TOTAL_TOLERANCE, "%s: rocks per 800 px as on the classic field" % name)
 		_expect_close(per_stretch["drops"], base["drops"], TOTAL_TOLERANCE, "%s: drops per 800 px as on the classic field" % name)
-		_expect_close(per_stretch["stretch"], base["stretch"], STRETCH_TOLERANCE, "%s: the leftmost 800 px get as many rocks as the classic field" % name)
+		_expect_close(per_stretch["stretch"], base["stretch"], STRETCH_TOLERANCE, "%s: the leftmost 800 px (or the whole narrower field) get as many rocks per pixel as the classic field" % name)
 
 
 ## A row of rocks across the whole field; a slam in the middle and at either
@@ -224,10 +250,12 @@ func _check_slam(label: String) -> void:
 			x += SLAM_ROCK_SPACING
 		player.seismic_slam_ready = true
 		_game._try_seismic_slam()
-		_expect(_game.rocks_destroyed == SLAM_ROCKS,
-			"%s: a slam at the %s smashes %d rocks (got %d)" % [label, spot, SLAM_ROCKS, _game.rocks_destroyed])
-		_expect(is_equal_approx(_game.score, SLAM_ROCKS * _game.SLAM_POINTS),
-			"%s: a slam at the %s scores %d points" % [label, spot, SLAM_ROCKS * _game.SLAM_POINTS])
+		# 800 px worth of rocks, or the whole field when it is narrower.
+		var expected := int(minf(Consts.GAME_WIDTH, width) / SLAM_ROCK_SPACING)
+		_expect(_game.rocks_destroyed == expected,
+			"%s: a slam at the %s smashes %d rocks (got %d)" % [label, spot, expected, _game.rocks_destroyed])
+		_expect(is_equal_approx(_game.score, expected * _game.SLAM_POINTS),
+			"%s: a slam at the %s scores %d points" % [label, spot, expected * _game.SLAM_POINTS])
 		_game._clear_elements()
 
 
@@ -315,6 +343,10 @@ func _replay() -> void:
 	driver.game = _game
 	driver.steps_to_play = REPLAY_STEPS
 	root.add_child(driver)
+	await process_frame
+	# The classic window: a headless window is tiny and would make a phone field.
+	root.size = WINDOWS[0]
+	await process_frame
 	await process_frame
 	_game.level_up.connect(func(choices: Array) -> void: _game.apply_skill(choices[0]))
 	_game.start_run(Characters.DEFAULT_ID, REPLAY_SEED)
