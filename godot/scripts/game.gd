@@ -12,7 +12,6 @@ extends Node2D
 ## that width is as busy as the classic 800 x 700 window.
 
 const ElementScript := preload("res://scripts/element.gd")
-const ParticleScript := preload("res://scripts/particle_field.gd")
 
 ## How long a jump press is remembered while the nut is still in the air.
 const JUMP_BUFFER_TIME := 0.15
@@ -343,6 +342,7 @@ func _process(delta: float) -> void:
 	var frame := minf(delta, 0.1)
 	# Keep the menu backdrop alive even while no run is in progress.
 	background.update_clouds(frame)
+	particles.set_frozen(not running)
 	if not running:
 		_refresh_width()
 		return
@@ -889,41 +889,21 @@ func _update_weather(delta: float) -> void:
 					Vector2(randf() * _game_width, Consts.GROUND_Y), 1, 40.0
 				)
 		"blizzard":
-			for i in _spawn_count(delta * 90.0):
-				particles.spawn({
-					"kind": ParticleScript.Kind.SNOW,
-					"position": Vector2(randf() * _game_width, -10.0),
-					"velocity": Vector2((randf() - 0.5) * 40.0, 40.0 + randf() * 30.0),
-					"size": 2.0 + randf() * 4.0,
-					"color": Color(1, 1, 1, 0.6 + randf() * 0.3),
-					"lifespan": 6.0 + randf() * 4.0,
-					"rotation": 0.0,
-					"spin": 0.0,
-				})
 			if randf() < delta * 20.0:
-				particles.spawn({
-					"kind": ParticleScript.Kind.STREAK,
-					"position": Vector2(_game_width + 20.0, randf() * Consts.GAME_HEIGHT),
-					"velocity": Vector2(-800.0 - randf() * 300.0, (randf() - 0.5) * 20.0),
-					"size": 1.0 + randf(),
-					"color": Color(1, 1, 1, 0.4),
-					"lifespan": 0.8 + randf() * 0.5,
-					"rotation": 0.0,
-					"spin": 0.0,
-				})
+				particles.spawn_streak(
+					Vector2(_game_width + 20.0, randf() * Consts.GAME_HEIGHT),
+					Vector2(-800.0 - randf() * 300.0, (randf() - 0.5) * 20.0),
+					1.0 + randf(), Color(1, 1, 1, 0.4), 0.8 + randf() * 0.5
+				)
 		"storm":
 			if wind_direction != 0 and randf() < delta * 80.0:
 				var from_left := wind_direction > 0
-				particles.spawn({
-					"kind": ParticleScript.Kind.STREAK,
-					"position": Vector2(-20.0 if from_left else _game_width + 20.0, randf() * Consts.GROUND_Y),
-					"velocity": Vector2((700.0 + randf() * 400.0) * wind_direction, (randf() - 0.5) * 30.0),
-					"size": 1.0 + randf() * 2.0,
-					"color": Color(1, 1, 1, 0.6),
-					"lifespan": 0.6 + randf() * 0.6,
-					"rotation": 0.0,
-					"spin": 0.0,
-				})
+				particles.spawn_streak(
+					Vector2(-20.0 if from_left else _game_width + 20.0, randf() * Consts.GROUND_Y),
+					Vector2((700.0 + randf() * 400.0) * wind_direction, (randf() - 0.5) * 30.0),
+					1.0 + randf() * 2.0, Color(1, 1, 1, 0.6), 0.6 + randf() * 0.6
+				)
+	particles.set_snowfall(current_event == "blizzard", _game_width)
 
 	var strikes: Array = weather.update(delta)
 	var player_rect: Rect2 = player.hitbox()
@@ -1017,15 +997,6 @@ func _sync_scenery(season_: String, event: String, wind: int, month_time: float)
 		layer.current_event = event
 		layer.time_in_month = month_time
 	background.wind_direction = wind
-
-
-## Turns an expected spawn rate for this frame into a whole number of spawns,
-## so high rates stay correct even when a frame takes longer than usual.
-func _spawn_count(expected: float) -> int:
-	var count := int(expected)
-	if randf() < expected - count:
-		count += 1
-	return count
 
 
 func _player_label_anchor() -> Vector2:

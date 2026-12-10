@@ -1,6 +1,8 @@
 extends Node2D
 ## Weather hazards drawn in front of the play field: lightning and meteor fires.
 
+const ParticleField := preload("res://scripts/particle_field.gd")
+
 const WARNING_DURATION := 1.2
 ## How long a bolt stays on screen after it struck. Only looks: the damage
 ## is dealt the moment it strikes.
@@ -145,28 +147,38 @@ func _bolt_alpha(time: float) -> float:
 
 
 func _draw() -> void:
+	# Burning patches redraw every frame and a meteor shower leaves many, so
+	# they are quads and triangles, which batch, grouped by kind: scorch marks,
+	# then flame tongues, then embers.
 	for patch in _patches:
-		var alpha: float = minf(1.0, patch["lifespan"] / 1.0)
+		var alpha := _patch_alpha(patch)
 		var center := Vector2(patch["x"] + patch["width"] * 0.5, Consts.GROUND_Y + 4.0)
 		_draw_ellipse(center, Vector2(patch["width"] * 0.5, 8.0), Color(0.23, 0.18, 0.13, alpha))
 		_draw_ellipse(center, Vector2(patch["width"] * 0.38, 5.0), Color(0.45, 0.12, 0.05, alpha * 0.8))
+	var no_uvs := PackedVector2Array()
+	for patch in _patches:
+		var alpha := _patch_alpha(patch)
+		var outer := PackedColorArray([Color(0.98, 0.45, 0.09, alpha * 0.9)])
+		var inner := PackedColorArray([Color(1.0, 0.9, 0.4, alpha)])
 		# Flickering flame tongues along the scorched strip.
 		var tongues := int(patch["width"] / 9.0)
 		for i in tongues:
 			var x: float = patch["x"] + (i + 0.5) * patch["width"] / tongues
 			var height := (6.0 + 5.0 * sin(_time * 14.0 + i * 1.7)) * alpha
 			var base := Consts.GROUND_Y + 2.0
-			draw_colored_polygon(
+			draw_primitive(
 				PackedVector2Array([Vector2(x - 3.5, base), Vector2(x + 3.5, base), Vector2(x, base - height)]),
-				Color(0.98, 0.45, 0.09, alpha * 0.9)
+				outer, no_uvs
 			)
-			draw_colored_polygon(
+			draw_primitive(
 				PackedVector2Array([Vector2(x - 1.8, base), Vector2(x + 1.8, base), Vector2(x, base - height * 0.55)]),
-				Color(1.0, 0.9, 0.4, alpha)
+				inner, no_uvs
 			)
+	for patch in _patches:
+		var alpha := _patch_alpha(patch)
 		for ember in patch["embers"]:
 			var ember_color := Color8(254, 240, 138) if ember["hot"] else Color8(249, 115, 22)
-			draw_circle(ember["position"], ember["radius"], Color(ember_color, alpha))
+			_draw_ellipse(ember["position"], Vector2.ONE * ember["radius"], Color(ember_color, alpha))
 
 	for strike in _strikes:
 		if strike["struck"]:
@@ -194,9 +206,9 @@ func _draw() -> void:
 			_draw_ellipse(marker, Vector2(rect.size.x * (1.2 - progress * 0.6), 6.0), Color(1.0, 0.85, 0.2, 0.25 + progress * 0.5))
 
 
+func _patch_alpha(patch: Dictionary) -> float:
+	return minf(1.0, patch["lifespan"] / 1.0)
+
+
 func _draw_ellipse(center: Vector2, radius: Vector2, color: Color) -> void:
-	var points := PackedVector2Array()
-	for i in 20:
-		var angle := TAU * i / 20.0
-		points.append(center + Vector2(cos(angle) * radius.x, sin(angle) * radius.y))
-	draw_colored_polygon(points, color)
+	ParticleField.draw_dot(self, center, radius, color)

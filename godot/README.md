@@ -96,6 +96,27 @@ screen. Godot's `expand` stretch mode keeps a base size visible and adds the res
   screen everything on the lawn just below the ground line, in two narrower rows with
   the pause button in the second. Warnings and toasts wrap to fit a narrow field.
 
+### Smooth in a phone's browser
+
+In the web build on a phone, the cost is less the drawing itself than the number
+of draw calls and the vertex buffers Godot builds for each polygon or circle in a
+`_draw()` that runs every frame. So whatever moves every frame is drawn cheaply:
+
+- Particles (`particle_field.gd`) are quads cut from one small white texture that
+  the script paints at start: a dot, a rock shard and a leaf, tinted per particle.
+  Quads from one texture batch into a single draw call, however many there are.
+  `ParticleField.draw_dot()` draws circles and ellipses the same way for the stars,
+  meteor heads and burning patches; flame tongues and meteor trails are primitives,
+  which batch too.
+- Blizzard snow, hundreds of flakes at a time, is a native `CPUParticles2D`
+  emitter: simulated in C++ and drawn as one multimesh.
+- Rocks, snowflakes and meteor trails are drawn once on a child node that turns or
+  pulses through its transform. A rock redraws only when its lighting has turned a
+  further 1/64 of a circle.
+
+In a phone-sized browser window, a blizzard, autumn leaves or a meteor shower now
+cost about as much as a plain spring day; before, they halved the frame rate.
+
 ## Characters
 
 Only the pistachio is available at first. Each other nut has its own challenge,
@@ -163,7 +184,7 @@ scripts/       Gameplay logic
   ground.gd              Soil layer and the grass and flower foreground
   weather_layer.gd       Lightning, warning columns and burning ground
   fountain_layer.gd      Healing fountains (Rain Dancer reward)
-  particle_field.gd      Debris, dust, leaves, embers, snow and sparks
+  particle_field.gd      Debris, dust, leaves, sparks and the blizzard snow emitter
   floating_text_layer.gd Damage, heal and score popups
   main.gd                Screen state machine
   hud.gd                 In-game HUD (status bar, season gauge, badges, upright dock)

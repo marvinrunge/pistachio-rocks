@@ -4,6 +4,8 @@ extends Node2D
 ## Colours follow the season and the currently running weather event. The
 ## ground itself is drawn by `ground.gd`.
 
+const ParticleField := preload("res://scripts/particle_field.gd")
+
 const CLOUD_SPACING := 250.0
 const STAR_COUNT := 60
 
@@ -180,7 +182,7 @@ func _draw_celestial() -> void:
 	if current_event == "meteorShower":
 		for star in _stars:
 			var twinkle := 0.45 + 0.4 * sin(_time * 3.0 + star.z)
-			draw_circle(Vector2(star.x, star.y), 1.2 + 0.6 * twinkle, Color(1, 1, 1, twinkle))
+			ParticleField.draw_dot(self, Vector2(star.x, star.y), Vector2.ONE * (1.2 + 0.6 * twinkle), Color(1, 1, 1, twinkle))
 		var moon := Vector2(game_width * 0.8, 92.0)
 		draw_circle(moon, 46.0, Color(1, 1, 0.9, 0.08))
 		draw_circle(moon, 28.0, Color8(254, 249, 195))
