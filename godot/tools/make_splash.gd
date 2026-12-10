@@ -1,5 +1,5 @@
 extends SceneTree
-## Renders the boot splash `splash.png`: the pistachio and the PISTACHIO title
+## Renders the boot splash `theme/splash.png`: the pistachio and the PISTACHIO title
 ## of the start screen, on the blue the start screen's sky begins with.
 ##
 ## The title needs a renderer, so run it with a display (from the repository
@@ -20,7 +20,7 @@ const SCALE := 2.4
 const NUT_HEIGHT := 112.0
 const NUT_OPEN := 0.12
 const GAP := 8.0
-const OUT := "res://splash.png"
+const OUT := "res://theme/splash.png"
 
 
 func _initialize() -> void:
