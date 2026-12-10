@@ -129,6 +129,7 @@ func _fit_screens() -> void:
 	for child in _screens.get_children():
 		if child is Control and child.visible:
 			shown = child
+	_start_screen.show_rotate_note(_rotate_hint != null and _rotate_hint.wanted())
 	var scale := ScreenFit.ui_scale
 	if shown:
 		for attempt in 2:

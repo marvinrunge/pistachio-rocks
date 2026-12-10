@@ -4,12 +4,13 @@ extends Node
 ## The world: the window shows the play field at the largest size that still
 ## shows all of its sky. Landscape screens show the full 700 px height and as
 ## much width as their shape gives (at least 800 px on an 8:7 window or
-## wider). Upright and near-square screens show a field at least
-## [constant MIN_FIELD_WIDTH] px wide, so on a phone held upright the nut, the
-## rocks and the HUD are bigger and less of the screen is lawn. Phones held
-## sideways cut the bottom of the lawn ([constant SMALL_SCREEN_HEIGHT]): the
-## sky stays whole and everything gets bigger. The width a run is played on is
-## reported with it (see `game.gd`).
+## wider). Upright and near-square screens show a narrower field, at most
+## [constant BASE_WIDTH] px wide, so that the lawn below the sky takes at most
+## [constant MAX_LAWN_SHARE] of the screen; on a phone held upright the field
+## is down to [constant MIN_FIELD_WIDTH] px wide and everything on it is big.
+## Phones held sideways cut the bottom of the lawn
+## ([constant SMALL_SCREEN_HEIGHT]): the sky stays whole and everything gets
+## bigger. The width a run is played on is reported with it (see `game.gd`).
 ##
 ## The UI: on small screens the HUD and the menus are drawn bigger, by up to
 ## [member ui_scale], so that one UI pixel is about [constant UI_TARGET_DP]
@@ -18,8 +19,16 @@ extends Node
 
 signal changed
 
-## Narrowest play field, on screens held upright.
+## Narrowest play field, on phones held upright.
 const MIN_FIELD_WIDTH := Consts.MIN_FIELD_WIDTH
+## Widest field on a screen that is narrower than the classic window.
+const BASE_WIDTH := 600.0
+## Most of an upright screen the lawn may take, counted from the grass tips
+## ([constant GRASS_HEIGHT] above the ground line) down.
+const MAX_LAWN_SHARE := 1.0 / 3.0
+const GRASS_HEIGHT := 16.0
+## Tallest world: below it the lawn would take more than its share.
+const MAX_WORLD_HEIGHT := (Consts.GROUND_Y - GRASS_HEIGHT) / (1.0 - MAX_LAWN_SHARE)
 ## Visible world height on small screens in landscape: the whole sky and 60 px
 ## of lawn instead of 120.
 const SMALL_SCREEN_HEIGHT := Consts.GROUND_Y + 60.0
@@ -67,9 +76,12 @@ static func is_small(pixels: Vector2, dp: float) -> bool:
 
 
 ## The base size the window stretches: its shape decides which side grows.
+## Upright screens get a base as narrow as needed to keep the world at most
+## [constant MAX_WORLD_HEIGHT] tall.
 static func world_base(pixels: Vector2, dp: float) -> Vector2:
 	var height := SMALL_SCREEN_HEIGHT if is_small(pixels, dp) else Consts.GAME_HEIGHT
-	return Vector2(MIN_FIELD_WIDTH, height)
+	var aspect := pixels.x / maxf(pixels.y, 1.0)
+	return Vector2(clampf(MAX_WORLD_HEIGHT * aspect, MIN_FIELD_WIDTH, BASE_WIDTH), height)
 
 
 ## Visible world size for a window of [param pixels] screen pixels.

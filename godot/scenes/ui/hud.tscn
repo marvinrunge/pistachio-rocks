@@ -42,6 +42,11 @@ layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 10
 
+[node name="Spacer2" type="Control" parent="Root/Bar/Row2"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
 [node name="Left" type="PanelContainer" parent="Root/Bar/Row"]
 layout_mode = 2
 size_flags_vertical = 0

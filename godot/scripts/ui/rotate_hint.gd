@@ -4,8 +4,9 @@ extends CanvasLayer
 ## field is wider. Upright, the field is narrower and sits at the top, and the
 ## rest of the screen is ground, so nobody sees rocks coming earlier; the HUD
 ## moves onto that ground (see `hud.gd`) and, during a run, the note sits below
-## it, never blocking anything. The apps are locked to landscape and never
-## show it.
+## it when there is room, never blocking anything. The start screen shows the
+## same note in its menu ([method wanted]). The apps are locked to landscape
+## and never show it.
 
 const MARGIN := 24.0
 
@@ -58,12 +59,19 @@ static func applies(visible_size: Vector2, touch_web: bool) -> bool:
 	return touch_web and visible_size.y > visible_size.x
 
 
+## True when the note applies to this screen and device.
+func wanted() -> bool:
+	if not is_node_ready():
+		return false
+	var touch_web := force_touch or (OS.has_feature("web") and DisplayServer.is_touchscreen_available())
+	return applies(_fit.world_size, touch_web)
+
+
 func refresh() -> void:
 	if not is_node_ready():
 		return
 	var world: Vector2 = _fit.world_size
-	var touch_web := force_touch or (OS.has_feature("web") and DisplayServer.is_touchscreen_available())
-	_panel.visible = active and applies(world, touch_web)
+	_panel.visible = active and wanted()
 	if not _panel.visible:
 		return
 	_panel.reset_size()

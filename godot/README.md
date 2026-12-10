@@ -37,15 +37,15 @@ focus, `Enter` / bottom face button to confirm).
 
 The play field always fills the screen, so a wide monitor or a phone in landscape
 shows a wider field than the classic 800 x 700 window, and a phone held upright a
-narrower one (600 px). A run is still equally hard everywhere:
+narrower one (down to 380 px). A run is still equally hard everywhere:
 
 - **Same warning time.** The sky is equally tall on every screen and the world is
   anchored at the top. Rocks appear at the top edge and fall the same 580 px (the
   speeds were balanced for a 520 px sky and are scaled so a rock takes just as long).
   Only the lawn below the ground changes: phones held sideways show less of it, a
   phone held upright more, never more sky. The HUD moves onto that ground, so the whole
-  sky stays clear, and in the browser a note suggests turning the phone sideways
-  (`scripts/ui/rotate_hint.gd`). The apps are locked to landscape.
+  sky stays clear, and in the browser the start screen suggests turning the phone
+  sideways (`scripts/ui/rotate_hint.gd`). The apps are locked to landscape.
 - **Same view of the sky.** The HUD is compact. In landscape it is a status bar along
   the top plus the achievement badges on the lawn, where nothing falls; when a phone
   leaves too little lawn, the badges join the bar. The calendar is
@@ -55,7 +55,7 @@ narrower one (600 px). A run is still equally hard everywhere:
   (`scripts/ui/achievement_badge.gd`).
 - **Same density.** Spawn rates, caps included, are tuned for 800 px and multiplied by
   `width / 800` (`game.gd`, `spawn_rates`). Every 800 px of a wide field is exactly as
-  busy as the classic window, and the 600 px upright field gets three quarters of it.
+  busy as the classic window, and a narrower upright field gets its share per pixel.
   Lightning scales the same way.
 - **Same Seismic Slam.** It smashes the rocks within 800 px around the nut (pushed
   back inside at a wall), shown by a ripple along the ground. On the classic field
@@ -78,9 +78,11 @@ and a run's details show both.
 `scripts/screen_fit.gd` (autoload `ScreenFit`) sizes the world and the UI for the
 screen. Godot's `expand` stretch mode keeps a base size visible and adds the rest:
 
-- The base is 600 x 700, so the world is always at least 600 px wide and the classic
-  window and wider screens look as before. A phone held upright gets a 600 px wide
-  field, so it is drawn bigger and less of the screen is lawn.
+- The base is 600 x 700, so the classic window and wider screens look as before.
+  Screens held upright get a narrower base, so that the lawn (from the grass tips
+  down) takes at most a third of the screen: a phone held upright plays on a field
+  about 380 to 470 px wide, drawn big. The narrowest field is 380 px, which the
+  world leaderboard still takes (it rounds to 400).
 - On small screens (the shorter side is under 600 density-independent pixels, so
   phones) the base is 600 x 640: the lawn below the ground is cut from 120 to 60 px and
   everything on the field is drawn about 10 % bigger. The sky is never cut.
@@ -91,7 +93,8 @@ screen. Godot's `expand` stretch mode keeps a base size visible and adds the res
   run summary.
 - The HUD picks one of three layouts (`hud.gd`): the status bar at the top with the
   badges on the lawn; on phones held sideways the badges in the bar; on an upright
-  screen everything below the field, in two rows.
+  screen everything on the lawn just below the ground line, in two narrower rows with
+  the pause button in the second. Warnings and toasts wrap to fit a narrow field.
 
 ## Characters
 
@@ -200,15 +203,15 @@ control into view with room for the outline, and the list content sits in a
 The fairness test checks the points of *Fair on every screen* in the classic window,
 16:9, 20:9, a tall window and on a phone held sideways and upright. It checks that:
 
-- the sky is the same height in each and the field at least 600 px wide; only phones
-  cut the lawn;
+- the sky is the same height in each and the field at least 380 px wide; only phones
+  cut the lawn, and upright the lawn takes at most a third of the screen;
 - each 800 px stretch gets as many rocks and drops per second as the classic window
   (quiet months, the late-game cap and events);
 - a slam in the middle and at either wall smashes the same rocks;
 - the HUD is drawn bigger on phones, keeps to its strip at the top and the lawn,
-  takes the badges into the bar on the phone held sideways, and moves below the field
-  on upright screens;
-- the turn-sideways note sits below the field and the HUD.
+  takes the badges into the bar on the phone held sideways, and moves below the
+  ground line on upright screens;
+- the turn-sideways note, if it shows during a run, sits below the HUD.
 
 It then starts itself again with `--fixed-fps` 30, 60 and 144 and plays the same
 seeded, scripted run of seven months. Every result has to match to the bit.

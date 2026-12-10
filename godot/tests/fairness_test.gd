@@ -12,10 +12,11 @@ extends SceneTree
 ##   narrower upright field just as many per pixel;
 ## - a Seismic Slam smashes the same number of rocks, in the middle and at
 ##   either wall;
-## - the HUD keeps to a strip at the top and the lawn, or sits below the field.
+## - the HUD keeps to a strip at the top and the lawn, or sits below the ground
+##   line; upright, the lawn takes at most a third of the screen.
 ##
-## Phones held upright in the browser get a note to turn sideways; it sits on
-## the ground below the field and the HUD.
+## Phones held upright in the browser get a note to turn sideways; during a run
+## it only ever sits on the ground below the HUD.
 ##
 ## Frame rates: the test starts itself again with `--fixed-fps` 30, 60 and 144
 ## (`-- --replay`) and plays the same seeded, scripted run each time. Score,
@@ -24,8 +25,8 @@ extends SceneTree
 const ElementScript := preload("res://scripts/element.gd")
 
 ## Window sizes, at one screen pixel per density-independent pixel. The play
-## field is 800, 1244 and 1556 px wide, 600 px wide with ground below on the
-## tall window, and the last two are a phone (412 dp across).
+## field is 800, 1244 and 1556 px wide, about 390 px wide with a third of lawn
+## on the tall window, and the last two are a phone (412 dp across).
 const WINDOWS: Array[Vector2i] = [
 	Vector2i(800, 700), Vector2i(1244, 700), Vector2i(1556, 700), Vector2i(800, 1731),
 	Vector2i(915, 412), Vector2i(412, 915),
@@ -115,7 +116,9 @@ func _check_field(window: Vector2i, label: String) -> void:
 	var expected: Vector2 = _fit.world_size_for(Vector2(window), 1.0)
 	_expect(absf(_game._game_width - expected.x) < 1.0,
 		"%s: the field is %.0f px wide (got %.0f)" % [label, expected.x, _game._game_width])
-	_expect(_game._game_width >= _fit.MIN_FIELD_WIDTH - 0.5, "%s: the field is at least 600 px wide" % label)
+	_expect(_game._game_width >= Consts.MIN_FIELD_WIDTH - 0.5,
+		"%s: the field is at least %.0f px wide" % [label, Consts.MIN_FIELD_WIDTH])
+	_expect(_game.field_width() >= 400, "%s: the leaderboard takes the field width (%d)" % [label, _game.field_width()])
 	# The world is anchored at the top: no screen shows sky above y = 0, so the
 	# warning time before a rock lands is the same everywhere.
 	var top: Vector2 = _game.get_viewport().get_canvas_transform().affine_inverse() * Vector2.ZERO
@@ -124,6 +127,11 @@ func _check_field(window: Vector2i, label: String) -> void:
 	var phone: bool = _fit.is_small(Vector2(window), 1.0)
 	_expect(shown >= (_fit.SMALL_SCREEN_HEIGHT if phone else Consts.GAME_HEIGHT) - 0.5,
 		"%s: the %s is visible (%.0f px)" % [label, "sky and some lawn" if phone else "whole ground", shown])
+	# The lawn from the grass tips down takes at most a third of the screen,
+	# unless the field is already as narrow as it gets.
+	var lawn: float = (shown - (Consts.GROUND_Y - _fit.GRASS_HEIGHT)) / shown
+	_expect(lawn <= 1.0 / 3.0 + 0.005 or _game._game_width <= Consts.MIN_FIELD_WIDTH + 1.0,
+		"%s: the lawn takes %.0f %% of the screen" % [label, lawn * 100.0])
 
 
 ## The HUD covers no more of the sky on one screen than on another: the
@@ -138,7 +146,11 @@ func _check_hud(window: Vector2i, label: String) -> void:
 	_expect(_hud.get_node("%Badges").get_child_count() == 3, "%s: one badge per achievement" % label)
 	_expect(screen.encloses(bar) and screen.encloses(badges), "%s: the HUD is on screen (%s, %s)" % [label, bar, badges])
 	var phone: bool = _fit.is_small(Vector2(window), 1.0)
-	_expect((_hud.ui_scale() > 1.15) == phone, "%s: the HUD is drawn %s (x%.2f)" % [label, "bigger" if phone else "at its size", _hud.ui_scale()])
+	# One HUD pixel is big enough to read on every screen (one screen pixel is
+	# one dp here), and only phones scale the HUD up.
+	var dp_per_hud_pixel: float = _hud.ui_scale() * window.y / view.y
+	_expect(dp_per_hud_pixel >= 0.8, "%s: a HUD pixel is %.2f dp" % [label, dp_per_hud_pixel])
+	_expect(phone or is_equal_approx(_hud.ui_scale(), 1.0), "%s: the HUD is drawn at its size (x%.2f)" % [label, _hud.ui_scale()])
 	var expected: int = Hud.Layout.CLASSIC
 	if window.y > window.x:
 		expected = Hud.Layout.DOCK
@@ -147,7 +159,9 @@ func _check_hud(window: Vector2i, label: String) -> void:
 	_expect(_hud.layout() == expected, "%s: HUD layout %d (got %d)" % [label, expected, _hud.layout()])
 	match _hud.layout():
 		Hud.Layout.DOCK:
-			_expect(bar.position.y >= Consts.GAME_HEIGHT, "%s: the HUD is below the field (%s)" % [label, bar])
+			_expect(bar.position.y >= Consts.GROUND_Y, "%s: the HUD is below the ground line (%s)" % [label, bar])
+			_expect(screen.encloses(_hud.get_node("%PauseButton").get_global_rect()),
+				"%s: the pause button is on screen" % label)
 			_expect(bar.encloses(badges), "%s: the badges are part of the dock" % label)
 		Hud.Layout.COMPACT:
 			_expect(bar.end.y <= Consts.GROUND_Y * 0.25, "%s: the status bar keeps to a strip at the top (%s)" % [label, bar])
@@ -159,8 +173,9 @@ func _check_hud(window: Vector2i, label: String) -> void:
 
 func _check_hint(window: Vector2i, label: String) -> void:
 	var upright := window.y > window.x
-	_expect(_hint.is_shown() == upright, "%s: the turn-sideways note is %s" % [label, "shown" if upright else "hidden"])
-	if upright:
+	_expect(_hint.wanted() == upright, "%s: the turn-sideways note is %s" % [label, "wanted" if upright else "not wanted"])
+	_expect(upright or not _hint.is_shown(), "%s: no turn-sideways note" % label)
+	if _hint.is_shown():
 		var rect := _hint.panel_rect()
 		var below := _hud.dock_bottom()
 		_expect(rect.position.y >= below and rect.end.y <= _game.get_viewport_rect().size.y,
@@ -242,7 +257,9 @@ func _check_slam(label: String) -> void:
 			"right wall":
 				player.position.x = width - player_width
 		var x := SLAM_ROCK_SPACING * 0.5
+		var placed := 0
 		while x < width:
+			placed += 1
 			var rock := ElementScript.new()
 			rock.position = Vector2(x - 15.0, 200.0)
 			_game.elements_root.add_child(rock)
@@ -251,7 +268,7 @@ func _check_slam(label: String) -> void:
 		player.seismic_slam_ready = true
 		_game._try_seismic_slam()
 		# 800 px worth of rocks, or the whole field when it is narrower.
-		var expected := int(minf(Consts.GAME_WIDTH, width) / SLAM_ROCK_SPACING)
+		var expected := placed if width <= Consts.GAME_WIDTH else int(Consts.GAME_WIDTH / SLAM_ROCK_SPACING)
 		_expect(_game.rocks_destroyed == expected,
 			"%s: a slam at the %s smashes %d rocks (got %d)" % [label, spot, expected, _game.rocks_destroyed])
 		_expect(is_equal_approx(_game.score, expected * _game.SLAM_POINTS),

@@ -8,8 +8,10 @@ extends CanvasLayer
 ##   lawn at the bottom left, where nothing falls;
 ## - compact: the badges join the status bar, when the screen cuts the lawn too
 ##   short for them (phones held sideways);
-## - dock: the whole HUD sits on the ground below the play field, leaving all
-##   of the sky to the game, when a screen held upright has room for it.
+## - dock: the whole HUD sits on the lawn just below the ground line, leaving
+##   all of the sky to the game, when a screen held upright has room for it.
+##   It is narrower there: the status and score panels shrink and the pause
+##   button moves to the second row, so it fits a phone's narrow field.
 
 signal pause_pressed
 ## The HUD moved; see [method dock_bottom].
@@ -20,6 +22,14 @@ enum Layout { CLASSIC, COMPACT, DOCK }
 const TOAST_LIFESPAN := 3.0
 const HEALTH_COLORS := [Color8(239, 68, 68), Color8(250, 204, 21), Color8(74, 222, 128)]
 const MARGIN := 10.0
+## Lawn left free between the ground line and the docked HUD, where the nut
+## stands and rocks land.
+const DOCK_GAP := 30.0
+const DOCK_TOP := Consts.GROUND_Y + DOCK_GAP
+## Narrower panels in the dock: health bar, status chips and score.
+const DOCK_HEALTH_WIDTH := 150.0
+const DOCK_STATUS_WIDTH := 150.0
+const DOCK_SCORE_WIDTH := 120.0
 
 @onready var _health_bar: ProgressBar = %HealthBar
 @onready var _health_label: Label = %HealthLabel
@@ -29,7 +39,8 @@ const MARGIN := 10.0
 @onready var _row: HBoxContainer = %Row
 @onready var _row2: HBoxContainer = %Row2
 @onready var _calendar: Control = %Calendar
-@onready var _spacer: Control = $Root/Bar/Row/Spacer
+@onready var _score_panel: Control = $Root/Bar/Row/Right
+@onready var _pause: Button = %PauseButton
 @onready var _season_gauge: SeasonGauge = %SeasonGauge
 @onready var _event_icon: TextureRect = %EventIcon
 @onready var _score_label: Label = %ScoreLabel
@@ -51,6 +62,11 @@ var _layout_kind := Layout.CLASSIC
 ## autoloads exist.
 var _fit: Node
 var _scale := 1.0
+## Widths from the scene, for the layouts other than the dock.
+var _wide_widths: Array[float] = []
+var _laying_out := false
+## Width warnings and toasts may take, in HUD pixels.
+var _text_room := 780.0
 
 
 func _ready() -> void:
@@ -58,11 +74,14 @@ func _ready() -> void:
 	_health_fill = _health_bar.get_theme_stylebox("fill").duplicate()
 	_health_bar.add_theme_stylebox_override("fill", _health_fill)
 	%PauseButton.pressed.connect(func(): pause_pressed.emit())
+	_warning_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	for chip in [["lives", "flame"], ["block", "stone"], ["armour", "shell"], ["slam", "burst"], ["shell", "shield_plus"]]:
 		var widget := Ui.icon_label(chip[1], "", 15)
 		widget.visible = false
 		_status.add_child(widget)
 		_chips[chip[0]] = widget
+	_wide_widths = [_health_bar.custom_minimum_size.x, _status.custom_minimum_size.x,
+		_score_panel.custom_minimum_size.x]
 	_fit.changed.connect(_layout)
 	_bar.minimum_size_changed.connect(_on_bar_resized)
 	_layout()
@@ -107,46 +126,56 @@ func _bar_size() -> Vector2:
 
 
 func _layout() -> void:
+	_laying_out = true
 	var world: Vector2 = _fit.world_size
 	var wanted: float = _fit.ui_scale
-	# Dock below the field when the ground there holds the whole HUD.
+	# Dock below the ground line when the lawn there holds the whole HUD.
 	_arrange(Layout.DOCK)
 	var dock_scale := _width_fit(wanted, world)
-	var dock_height := (_bar.get_combined_minimum_size().y + MARGIN * 2.0) * dock_scale
-	if world.y - Consts.GAME_HEIGHT >= dock_height:
+	var dock_height := (_bar.get_combined_minimum_size().y + MARGIN) * dock_scale
+	if world.y - DOCK_TOP >= dock_height:
 		_apply(Layout.DOCK, dock_scale, world)
-		return
-	# Otherwise the badges go on the lawn, or into the bar if it is too short.
-	_arrange(Layout.CLASSIC)
-	var scale := _width_fit(wanted, world)
-	var lawn := world.y - Consts.GROUND_Y
-	if lawn >= (AchievementBadge.SIZE + MARGIN * 2.0) * scale:
-		_apply(Layout.CLASSIC, scale, world)
 	else:
-		_arrange(Layout.COMPACT)
-		_apply(Layout.COMPACT, _width_fit(wanted, world), world)
+		# Otherwise the badges go on the lawn, or into the bar if it is too short.
+		_arrange(Layout.CLASSIC)
+		var scale := _width_fit(wanted, world)
+		var lawn := world.y - Consts.GROUND_Y
+		if lawn >= (AchievementBadge.SIZE + MARGIN * 2.0) * scale:
+			_apply(Layout.CLASSIC, scale, world)
+		else:
+			_arrange(Layout.COMPACT)
+			_apply(Layout.COMPACT, _width_fit(wanted, world), world)
+	_laying_out = false
 
 
-## Puts the calendar and the badges where [param kind] wants them.
+## Puts the calendar, the badges and the pause button where [param kind]
+## wants them, and sizes the panels.
 func _arrange(kind: Layout) -> void:
 	match kind:
 		Layout.DOCK:
 			_move(_calendar, _row2, 0)
 			_move(_badges, _row2, 1)
+			_move(_pause, _row2, -1)
 		Layout.COMPACT:
 			_move(_calendar, _row, 1)
 			_move(_badges, _row, 2)
+			_move(_pause, _row, -1)
 		_:
 			_move(_calendar, _row, 1)
 			_move(_badges, _root, -1)
-	_row2.visible = kind == Layout.DOCK
+			_move(_pause, _row, -1)
+	var dock := kind == Layout.DOCK
+	_row2.visible = dock
+	_health_bar.custom_minimum_size.x = DOCK_HEALTH_WIDTH if dock else _wide_widths[0]
+	_status.custom_minimum_size.x = DOCK_STATUS_WIDTH if dock else _wide_widths[1]
+	_score_panel.custom_minimum_size.x = DOCK_SCORE_WIDTH if dock else _wide_widths[2]
 
 
+## Moves [param node] under [param parent] at [param index] (-1: last).
 func _move(node: Control, parent: Node, index: int) -> void:
 	if node.get_parent() != parent:
 		node.reparent(parent, false)
-	if index >= 0:
-		parent.move_child(node, index)
+	parent.move_child(node, index)
 
 
 ## The wanted scale, or less if the bar would not fit across the screen.
@@ -162,17 +191,39 @@ func _apply(kind: Layout, scale: float, world: Vector2) -> void:
 	var room := world / scale
 	var top := MARGIN
 	if kind == Layout.DOCK:
-		top = Consts.GAME_HEIGHT / scale + MARGIN
+		top = DOCK_TOP / scale
 	_bar.position = Vector2(MARGIN, top)
 	_bar.size = Vector2(room.x - MARGIN * 2.0, 0.0)
 	if kind == Layout.CLASSIC:
 		_badges.position = Vector2(MARGIN, room.y - MARGIN - AchievementBadge.SIZE)
+	# Warnings and toasts stay within a narrow field.
+	_text_room = room.x - MARGIN * 2.0
+	for pair in [[_warning, 200.0], [_toasts, 300.0]]:
+		var half := minf(pair[1], _text_room * 0.5)
+		pair[0].offset_left = -half
+		pair[0].offset_right = half
+	_limit_text(_warning_label, _text_room - _warning_icon.custom_minimum_size.x - 12.0
+		- _warning.get_theme_stylebox("panel").get_minimum_size().x)
 	layout_changed.emit()
 
 
 func _on_bar_resized() -> void:
-	if _layout_kind == Layout.DOCK:
+	if _laying_out:
+		return
+	# A longer score or more status chips: lay out again if the bar overflows.
+	if (_bar.get_combined_minimum_size().x + MARGIN * 2.0) * _scale > _fit.world_size.x + 0.5:
+		_layout.call_deferred()
+	elif _layout_kind == Layout.DOCK:
 		layout_changed.emit()
+
+
+## Wraps [param label] onto more lines when its text is wider than [param width].
+static func _limit_text(label: Label, width: float) -> void:
+	label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	label.custom_minimum_size.x = 0.0
+	if label.get_minimum_size().x > width:
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.custom_minimum_size.x = width
 
 
 func _process(delta: float) -> void:
@@ -228,8 +279,11 @@ func refresh(game: Node) -> void:
 
 	var warning: String = game.incoming_event
 	_warning.visible = warning != ""
-	if warning != "":
+	if warning != "" and warning != _warning_label.text:
 		_warning_label.text = warning
+		_limit_text(_warning_label, _text_room - _warning_icon.custom_minimum_size.x - 12.0
+			- _warning.get_theme_stylebox("panel").get_minimum_size().x)
+	if warning != "":
 		var upcoming: String = game.upcoming_event()
 		if upcoming != _warning_event:
 			_warning_event = upcoming
@@ -248,6 +302,9 @@ func show_achievement(entry: Dictionary) -> void:
 	)
 	panel.add_child(row)
 	_toasts.add_child(panel)
+	var text: Label = row.get_node("Text")
+	text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_limit_text(text, _text_room - 28.0 - 6.0 - panel.get_theme_stylebox("panel").get_minimum_size().x)
 	var tween := panel.create_tween()
 	panel.modulate.a = 0.0
 	tween.tween_property(panel, "modulate:a", 1.0, 0.2)

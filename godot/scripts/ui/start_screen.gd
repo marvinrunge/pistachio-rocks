@@ -13,6 +13,9 @@ const SHORT_BUTTON_WIDTH := 250.0
 @onready var _mute_button: Button = %MuteButton
 @onready var _fullscreen_button: Button = %FullscreenButton
 
+## "Turn sideways" for phones held upright in the browser (see `RotateHint`).
+var _rotate_note: PanelContainer
+
 
 func _ready() -> void:
 	for button in %Buttons.get_children():
@@ -26,7 +29,19 @@ func _ready() -> void:
 		Ui.toggle_fullscreen())
 	# Phones and tablets already run full screen.
 	_fullscreen_button.visible = not OS.has_feature("mobile")
+	_rotate_note = PanelContainer.new()
+	_rotate_note.theme_type_variation = &"HudPanel"
+	_rotate_note.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_rotate_note.add_child(Ui.icon_label("device", "Turn your phone sideways for a wider field", 16))
+	_rotate_note.visible = false
+	var column: Control = $Center/Column
+	column.add_child(_rotate_note)
+	column.move_child(_rotate_note, %VersionLabel.get_index())
 	_refresh_mute()
+
+
+func show_rotate_note(show: bool) -> void:
+	_rotate_note.visible = show
 
 
 func refresh(character_id: String) -> void:
