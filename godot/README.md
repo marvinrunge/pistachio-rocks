@@ -173,7 +173,7 @@ scripts/       Gameplay logic
   leaderboard.gd         World leaderboard client (autoload, see below)
   ui/                    Menu screens and shared UI helpers
 tests/         Headless smoke, focus and fairness tests and the online leaderboard test
-tools/         make_icons.gd: renders every app icon (not packed into the game)
+tools/         make_icons.gd and make_splash.gd: render the app icons and the splash screen (not packed)
 ```
 
 ## Testing
@@ -272,6 +272,19 @@ script, with the same SVG renderer the game uses. Run it again after changing th
 
 ```bash
 godot --headless --path godot -s res://tools/make_icons.gd
+```
+
+The splash screen (`splash.png`) shows the start screen's logo, the pistachio and the
+PISTACHIO title, on the blue the start screen's sky begins with, so the game seems to
+open out of it. The image is square and opaque with the logo across its middle, and
+the boot splash fits it to the screen (stretch mode Keep) on the same colour
+(`application/boot_splash/bg_color`). The web build shows it while it loads, with a
+green progress bar (styled in the head include of the Web preset), and its PWA starts on
+the same colour. `splash.png` is kept as a plain file, not imported as a texture. The
+title needs a renderer, so the script runs with a display:
+
+```bash
+xvfb-run -a godot --path godot --rendering-driver opengl3 -s res://tools/make_splash.gd
 ```
 
 CI builds every preset with GitHub Actions. The workflows, the required secrets and the
