@@ -80,7 +80,7 @@ Deploying by hand:
 
 ```bash
 godot --headless --path godot --export-release "Web" "$PWD/builds/web/index.html"
-cp godot/platform/web/og-image.png builds/web/
+cp godot/platform/web/og-image.png godot/platform/web/sw.js builds/web/
 python3 -m http.server --directory builds/web   # test on http://localhost:8000
 firebase deploy --only hosting
 ```
@@ -89,6 +89,12 @@ firebase deploy --only hosting
 content-hashed) and `.wasm` as `application/wasm`. The single-threaded export needs no
 cross-origin isolation (COOP/COEP) headers. Returning players load the game from the PWA cache
 and get a new version once they close all game tabs and open it again.
+
+`sw.js` (from `godot/platform/web/`) retires the service worker of the old React version, which
+was registered as `/sw.js` and kept serving its cached pages to returning players. Browsers
+fetch that path to check for updates; the replacement deletes the old caches, unregisters
+itself and reloads open tabs, which then load the Godot build. The current game never registers
+it. Keep it deployed.
 
 The web build talks to the online leaderboard functions in the same Firebase project; they are
 built and deployed separately, see [Online leaderboard backend](#-online-leaderboard-backend).

@@ -61,6 +61,8 @@ jobs:
           fi
           # The og:image of the head include in export_presets.cfg.
           cp godot/platform/web/og-image.png builds/web/
+          # Retires the service worker of the old React version (see the file).
+          cp godot/platform/web/sw.js builds/web/
 
       - name: Check the export
         working-directory: builds/web
@@ -70,7 +72,7 @@ jobs:
           for file in index.html index.js index.wasm index.pck \
               index.audio.worklet.js index.audio.position.worklet.js \
               index.service.worker.js index.manifest.json index.offline.html \
-              index.icon.png index.apple-touch-icon.png og-image.png; do
+              index.icon.png index.apple-touch-icon.png og-image.png sw.js; do
             if [ ! -s "$file" ]; then
               echo "::error::builds/web/$file is missing or empty."
               status=1
