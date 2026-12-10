@@ -91,6 +91,12 @@ func _check_game_flow() -> void:
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	await process_frame
+	# The classic 800 x 700 window: a headless window is tiny and would make a
+	# phone-sized field.
+	root.get_node("ScreenFit").dp_override = 1.0
+	root.size = Vector2i(800, 700)
+	await process_frame
+	await process_frame
 	var save_data := root.get_node("SaveData")
 	save_data.set_post_online(true)
 	main._start_run()
