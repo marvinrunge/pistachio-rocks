@@ -280,10 +280,10 @@ open out of it. The image is square and opaque with the logo across its middle, 
 the boot splash fits it to the screen (stretch mode Keep) on the same colour
 (`application/boot_splash/bg_color`). The web build shows it while it loads, with a
 green progress bar (styled in the head include of the Web preset), and its PWA starts on
-the same colour. The image is kept as a plain file, not imported as a texture, and not
-in the project root: the Android export writes its own copy of the boot splash to
-`assets/splash.png`, and a second file there breaks the APK. The title needs a
-renderer, so the script runs with a display:
+the same colour. Its import is set to skip: every export packs the boot splash image
+as a plain file anyway, and a second copy from the import system would put two
+entries with the same name into the Android APK, which the signer refuses. The title
+needs a renderer, so the script runs with a display:
 
 ```bash
 xvfb-run -a godot --path godot --rendering-driver opengl3 -s res://tools/make_splash.gd
