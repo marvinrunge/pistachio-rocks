@@ -1,9 +1,11 @@
 name: Android release
 
 # Google Play release: smoke test, then a signed AAB (export preset "Android
-# Play Store", Gradle build) plus a signed universal APK for sideloading
-# (preset "Android"), attached to the GitHub release on tags and uploaded
-# to Google Play. One-time setup: see docs/RELEASING.md (Android).
+# Play Store") plus a signed universal APK for sideloading on phones, tablets
+# and TVs (preset "Android"), both Gradle builds with the Android TV entries
+# (godot/addons/android_tv/). On tags the APK is attached to the GitHub
+# release as Pistachio-android.apk, the download on pistachio.rocks, and the
+# AAB is uploaded to Google Play. One-time setup: see docs/RELEASING.md.
 
 on:
   push:
@@ -92,7 +94,7 @@ jobs:
         id: godot
         uses: ./.github/actions/setup-godot
         with:
-          templates: android_source.zip android_release.apk
+          templates: android_source.zip
 
       - name: Set up Android export
         id: android
@@ -163,6 +165,7 @@ jobs:
           fi
           badging="$("$BUILD_TOOLS/aapt2" dump badging "$apk")"
           grep -E "^(package|minSdkVersion|targetSdkVersion|native-code):" <<< "$badging"
+          bash .github/actions/setup-android/check_tv.sh "$BUILD_TOOLS" "$apk"
           {
             echo "### Android release $VERSION_NAME (version code $VERSION_CODE)"
             echo '```'
@@ -198,12 +201,25 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Download the AAB and the APK
+      - name: Download the APK
         uses: actions/download-artifact@v4
         with:
-          pattern: pistachio-android-*
-          merge-multiple: true
-          path: dist
+          name: pistachio-android-apk
+          path: apk
+
+      # A stable name, so https://github.com/<repo>/releases/latest/download/Pistachio-android.apk
+      # (linked from pistachio.rocks/download) always serves the newest APK. The
+      # AAB only goes to Google Play: players cannot install it.
+      - name: Name the APK
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          apks=(apk/*.apk)
+          if [ "${#apks[@]}" -ne 1 ]; then
+            echo "::error::Expected one APK, found ${#apks[@]}."
+            exit 1
+          fi
+          mv "${apks[0]}" dist/Pistachio-android.apk
 
       - name: Upload them to the release
         env:

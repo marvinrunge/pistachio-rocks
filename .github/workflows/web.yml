@@ -275,11 +275,11 @@ jobs:
 
       - name: Zip the Web build
         id: zip
-        env:
-          TAG: ${{ github.ref_name }}
+        # A stable name, so .../releases/latest/download/Pistachio-web.zip
+        # (linked from pistachio.rocks/download) always serves the newest build.
         run: |
           set -euo pipefail
-          archive="$RUNNER_TEMP/Pistachio-$TAG-web.zip"
+          archive="$RUNNER_TEMP/Pistachio-web.zip"
           (cd "$RUNNER_TEMP/web" && zip -q -r -9 "$archive" .)
           unzip -l "$archive"
           echo "archive=$archive" >> "$GITHUB_OUTPUT"

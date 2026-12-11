@@ -1,0 +1,304 @@
+name: Desktop
+# Linux (x86_64) and macOS (universal: Apple silicon and Intel) builds, both
+# exported on Linux. On v* tags they are attached to the GitHub release as
+# Pistachio-linux-x86_64.tar.gz and Pistachio-macos.zip: stable names, so
+# https://github.com/<repo>/releases/latest/download/<name> (linked from
+# pistachio.rocks/download) always serves the newest build. Windows has its
+# own workflow (windows.yml).
+
+on:
+  push:
+    branches: [main]
+    # Path filters are not evaluated for tag pushes, so every v* tag builds.
+    tags: ['v*']
+    paths:
+      - 'godot/**'
+      - '.github/actions/**'
+      - '.github/workflows/desktop.yml'
+  pull_request:
+    paths:
+      - 'godot/**'
+      - '.github/actions/**'
+      - '.github/workflows/desktop.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  # Never cancel a release build halfway.
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+jobs:
+  build:
+    name: Export for ${{ matrix.preset }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - preset: Linux
+            template: linux_release.x86_64
+            archive: Pistachio-linux-x86_64.tar.gz
+          - preset: macOS
+            template: macos.zip
+            archive: Pistachio-macos.zip
+    env:
+      PRESET: ${{ matrix.preset }}
+      ARCHIVE: ${{ matrix.archive }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Read the game version
+        id: version
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          set -euo pipefail
+          game_version="$(sed -n 's/^const GAME_VERSION := "\([^"]*\)".*/\1/p' godot/scripts/consts.gd)"
+          # macOS bundle versions are up to three numbers: 0.5.0-beta.1 -> 0.5.0.
+          numeric="${game_version%%[!0-9.]*}"
+          numeric="${numeric%.}"
+          if ! [[ "$numeric" =~ ^[0-9]+(\.[0-9]+){0,2}$ ]]; then
+            echo "::error file=godot/scripts/consts.gd::GAME_VERSION \"$game_version\" must start with one to three numbers, such as 1.2.3."
+            exit 1
+          fi
+          if [ "$REF_TYPE" = tag ]; then
+            build="$game_version"
+          else
+            build="$game_version (development build ${GITHUB_SHA::7})"
+          fi
+          {
+            echo "numeric=$numeric"
+            echo "build=$build"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Set up Godot
+        uses: ./.github/actions/setup-godot
+        with:
+          templates: ${{ matrix.template }}
+
+      - name: Stamp the version into the macOS preset
+        if: matrix.preset == 'macOS'
+        env:
+          VERSION: ${{ steps.version.outputs.numeric }}
+        run: |
+          set -euo pipefail
+          presets=godot/export_presets.cfg
+          awk -v version="$VERSION" '
+            /^\[/ { section = $0 }
+            /^name="macOS"$/ { target = section; sub(/\]$/, ".options]", target) }
+            section == target && /^application\/(short_version|version)=/ { sub(/=.*/, "=\"" version "\"") }
+            { print }
+          ' "$presets" > "$RUNNER_TEMP/export_presets.cfg"
+          mv "$RUNNER_TEMP/export_presets.cfg" "$presets"
+          if [ "$(grep -cxF -e "application/short_version=\"$VERSION\"" -e "application/version=\"$VERSION\"" "$presets")" -ne 2 ]; then
+            echo "::error file=$presets::Could not set the version of the \"macOS\" preset."
+            exit 1
+          fi
+
+      - name: Export the build
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/export.log"
+          case "$PRESET" in
+            Linux) out=builds/linux/Pistachio.x86_64 ;;
+            macOS) out=builds/macos/Pistachio.zip ;;
+          esac
+          mkdir -p "$(dirname "$out")"
+          godot --headless --path godot --export-release "$PRESET" "$GITHUB_WORKSPACE/$out" 2>&1 | tee "$log"
+          # A broken icon or resource change only produces export warnings.
+          if grep -qE "^ERROR:|completed with warnings" "$log"; then
+            grep -E "^(ERROR|WARNING):" "$log" | sed 's/^/::error::/'
+            exit 1
+          fi
+
+      - name: Check the Linux build
+        if: matrix.preset == 'Linux'
+        run: |
+          set -euo pipefail
+          game=builds/linux/Pistachio.x86_64
+          description="$(file -b "$game")"
+          echo "$description"
+          if [[ "$description" != "ELF 64-bit"*"x86-64"* ]]; then
+            echo "::error::$game is not an x86-64 Linux executable."
+            exit 1
+          fi
+          # The game itself (with the embedded PCK) starts and runs for a moment.
+          log="$RUNNER_TEMP/run.log"
+          timeout 60 "$game" --headless --quit-after 300 2>&1 | tee "$log"
+          if grep -nE "SCRIPT ERROR|Parse Error|Failed to load|Couldn't load project data" "$log"; then
+            echo "::error::The exported game logged errors when it started."
+            exit 1
+          fi
+
+      - name: Check the macOS build
+        if: matrix.preset == 'macOS'
+        env:
+          VERSION: ${{ steps.version.outputs.numeric }}
+        run: |
+          set -euo pipefail
+          check="$RUNNER_TEMP/macos"
+          rm -rf "$check"
+          mkdir -p "$check"
+          unzip -q builds/macos/Pistachio.zip -d "$check"
+          app="$check/Pistachio.app/Contents"
+          status=0
+          for file in MacOS/Pistachio Resources/Pistachio.pck Resources/icon.icns _CodeSignature/CodeResources Info.plist; do
+            if [ ! -s "$app/$file" ]; then
+              echo "::error::Pistachio.app/Contents/$file is missing."
+              status=1
+            fi
+          done
+          description="$(file -b "$app/MacOS/Pistachio")"
+          echo "$description"
+          if [[ "$description" != *"universal binary"*"x86_64"*"arm64"* ]]; then
+            echo "::error::The executable is not a universal (x86_64 + arm64) binary."
+            status=1
+          fi
+          if [ ! -x "$app/MacOS/Pistachio" ]; then
+            echo "::error::The executable lost its execute permission."
+            status=1
+          fi
+          for key in CFBundleShortVersionString CFBundleVersion; do
+            value="$(grep -A1 "<key>$key</key>" "$app/Info.plist" | sed -n 's/.*<string>\(.*\)<\/string>.*/\1/p')"
+            echo "$key: $value"
+            if [ "$value" != "$VERSION" ]; then
+              echo "::error::$key is \"$value\", expected \"$VERSION\"."
+              status=1
+            fi
+          done
+          exit "$status"
+
+      - name: Package the build
+        env:
+          BUILD: ${{ steps.version.outputs.build }}
+          REPOSITORY_URL: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          set -euo pipefail
+          package="$RUNNER_TEMP/Pistachio"
+          rm -rf "$package"
+          mkdir -p "$package/licenses" dist
+          cp godot/fonts/OFL.txt "$package/licenses/Fredoka-OFL.txt"
+          godot --headless --path godot -s res://tools/licenses.gd -- "$package/licenses/Godot-Engine.txt"
+          if ! grep -q "Permission is hereby granted" "$package/licenses/Godot-Engine.txt"; then
+            echo "::error::Could not write the Godot licence notices."
+            exit 1
+          fi
+
+          if [ "$PRESET" = Linux ]; then
+            cp builds/linux/Pistachio.x86_64 "$package/"
+            chmod +x "$package/Pistachio.x86_64"
+            platform="Linux (64-bit x86)"
+            start="Run Pistachio.x86_64 (double-click it, or ./Pistachio.x86_64 in a terminal).
+          Nothing needs to be installed; a graphics driver with OpenGL 3.3 is enough.
+          If it does not start, allow it to run as a program first:
+          chmod +x Pistachio.x86_64"
+            saves="~/.local/share/godot/app_userdata/Pistachio"
+          else
+            unzip -q builds/macos/Pistachio.zip -d "$package"
+            platform="macOS 10.13 or later (Apple silicon and Intel)"
+            start="Move Pistachio.app to your Applications folder and open it.
+          The app is not notarized by Apple, so macOS refuses to open it at first.
+          Control-click Pistachio.app, choose Open and confirm with Open. If macOS
+          offers no Open button (macOS 15 and later), open System Settings,
+          Privacy & Security, scroll down to the message about Pistachio and
+          choose Open Anyway."
+            saves="~/Library/Application Support/Godot/app_userdata/Pistachio"
+          fi
+
+          cat > "$package/README.txt" <<EOF
+          Pistachio $BUILD for $platform
+
+          A fast-paced survival arcade game: you are a little nut trying to survive
+          a year of falling rocks, changing seasons and wild weather.
+
+          Starting the game
+          -----------------
+          $start
+
+          High scores and unlocked nuts are saved in
+          $saves
+
+          Controls
+          --------
+          Move           A / D or Left / Right
+          Jump           W, Up, Space or Enter
+          Pause / back   Esc or P
+          Mute           M
+          Full screen    F or F11
+          Gamepads work as well: left stick or D-pad, bottom face button, Start.
+
+          More
+          ----
+          Play in the browser: https://pistachio.rocks/
+          Other downloads:     https://pistachio.rocks/download/
+          Source code:         $REPOSITORY_URL
+
+          Licences
+          --------
+          licenses/Fredoka-OFL.txt   The Fredoka font, SIL Open Font License 1.1
+          licenses/Godot-Engine.txt  Godot Engine (MIT) and its third-party components
+          EOF
+
+          # tar keeps the execute permission, which artifact uploads drop.
+          if [ "$PRESET" = Linux ]; then
+            tar -C "$RUNNER_TEMP" -czf "dist/$ARCHIVE" Pistachio
+            tar -tvzf "dist/$ARCHIVE"
+          else
+            (cd "$package" && zip -q -r -9 -y -X "$GITHUB_WORKSPACE/dist/$ARCHIVE" .)
+            unzip -Z "dist/$ARCHIVE" | head -n 20
+          fi
+
+      - name: Upload the build
+        uses: actions/upload-artifact@v4
+        with:
+          name: pistachio-${{ matrix.preset == 'Linux' && 'linux' || 'macos' }}
+          path: dist/${{ matrix.archive }}
+          if-no-files-found: error
+          # Already compressed.
+          compression-level: 0
+
+  smoke-test:
+    name: Smoke test
+    # Branch pushes and pull requests are covered by the Test workflow itself.
+    if: github.ref_type == 'tag'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/test.yml
+
+  release:
+    name: Attach to the GitHub release
+    needs: [build, smoke-test]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download the builds
+        uses: actions/download-artifact@v4
+        with:
+          pattern: pistachio-*
+          merge-multiple: true
+          path: dist
+
+      - name: Upload them to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        # Other release workflows may attach to the same tag's release at the same time.
+        run: |
+          set -euo pipefail
+          ls -l dist
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            gh release create "$TAG" --verify-tag --title "Pistachio $TAG" --generate-notes \
+              || gh release view "$TAG" > /dev/null
+          fi
+          gh release upload "$TAG" dist/Pistachio-linux-x86_64.tar.gz dist/Pistachio-macos.zip --clobber

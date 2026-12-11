@@ -35,6 +35,10 @@ window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 window/handheld/orientation=4
 
+[editor_plugins]
+
+enabled=PackedStringArray("res://addons/android_tv/plugin.cfg")
+
 [gui]
 
 theme/custom="res://theme/main_theme.tres"

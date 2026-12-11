@@ -37,7 +37,7 @@ jobs:
         id: godot
         uses: ./.github/actions/setup-godot
         with:
-          templates: android_debug.apk
+          templates: android_source.zip
 
       - name: Set up Android export
         id: android
@@ -86,7 +86,11 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p builds/android
-          godot --headless --path godot --export-debug "Android" "$GITHUB_WORKSPACE/builds/android/Pistachio.apk"
+          # A Gradle build (for the TV manifest and banner, see addons/android_tv/):
+          # the build template (git-ignored godot/android/) comes from android_source.zip.
+          godot --headless --path godot --install-android-build-template \
+            --export-debug "Android" "$GITHUB_WORKSPACE/builds/android/Pistachio.apk"
+          rm -f builds/android/*.idsig
 
       - name: Check the APK
         env:
@@ -97,6 +101,7 @@ jobs:
           "$BUILD_TOOLS/apksigner" verify --print-certs "$apk" | grep -E '^Signer #1 certificate (DN|SHA-256)'
           badging="$("$BUILD_TOOLS/aapt2" dump badging "$apk")"
           grep -E "^(package|minSdkVersion|targetSdkVersion|application-label|native-code):" <<< "$badging"
+          bash .github/actions/setup-android/check_tv.sh "$BUILD_TOOLS" "$apk"
           {
             echo "### Android debug APK"
             echo '```'
