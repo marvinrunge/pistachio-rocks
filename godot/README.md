@@ -20,8 +20,8 @@ Or import `project.godot` from the Godot project manager and press <kbd>F5</kbd>
 | Action | Keys | Gamepad |
 | :----- | :--- | :------ |
 | Move   | `A` / `D` or `←` / `→` | Left stick / D-pad |
-| Jump   | `W`, `↑` or `Space` | Bottom face button |
-| Pause / back | `Esc` or `P` | Start |
+| Jump   | `W`, `↑`, `Space` or `Enter` | Bottom face button, D-pad up |
+| Pause / back | `Esc` or `P` | Start (pause), right face button (back in menus) |
 | Mute   | `M` | |
 | Full screen | `F` or `F11` | |
 
@@ -32,6 +32,13 @@ run early and still record the score.
 
 Every menu works with the keyboard or a gamepad (arrow keys / D-pad to move the
 focus, `Enter` / bottom face button to confirm).
+
+On Fire TV and Android TV the game is played with the remote: Left / Right move, Up or
+Select jumps, Back pauses and resumes a run and goes one screen back in menus (on the
+start screen it closes the app), Menu or Play/Pause pauses. In TV mode menus and the HUD
+keep inside a 5 % safe area and the on-screen pause and full-screen buttons are hidden.
+Start with `-- --tv` to try TV mode on a computer. See
+[Fire TV and Android TV](../docs/RELEASING.md#-fire-tv-and-android-tv).
 
 ## Fair on every screen
 
@@ -168,7 +175,8 @@ assets/        Character artwork (three SVGs per nut)
 assets/icons/  UI and HUD icons as SVG (skills, achievements, seasons, events)
 fonts/         Fredoka (SIL Open Font License, see fonts/OFL.txt)
 theme/         main_theme.tres: the project-wide UI theme
-platform/      Per-platform export files (icons, web boot check), not packed into the game
+platform/      Per-platform export files (icons, TV banner, web boot check, downloads page), not packed into the game
+addons/        android_tv: export plugin that adds the TV entries to the Android manifest
 scenes/        Scene files (game world, HUD and the UI screens)
 scripts/       Gameplay logic
   consts.gd              Tuning values
@@ -193,8 +201,8 @@ scripts/       Gameplay logic
   save_data.gd           Local settings and high scores (autoload)
   leaderboard.gd         World leaderboard client (autoload, see below)
   ui/                    Menu screens and shared UI helpers
-tests/         Headless smoke, focus and fairness tests and the online leaderboard test
-tools/         make_icons.gd and make_splash.gd: render the app icons and the splash screen (not packed)
+tests/         Headless smoke, focus, TV and fairness tests and the online leaderboard test
+tools/         make_icons.gd, make_splash.gd, make_store_art.gd and licenses.gd (not packed)
 ```
 
 ## Testing
@@ -203,6 +211,7 @@ tools/         make_icons.gd and make_splash.gd: render the app icons and the sp
 godot --headless --path . --import
 godot --headless --path . --fixed-fps 60 -s res://tests/smoke_test.gd
 godot --headless --path . --fixed-fps 60 -s res://tests/focus_test.gd
+godot --headless --path . --fixed-fps 60 -s res://tests/tv_test.gd
 godot --headless --path . -s res://tests/fairness_test.gd
 ```
 
@@ -220,6 +229,11 @@ can reach and checks that its whole focus outline is visible. The theme draws th
 so scroll lists use `FocusScroll` (`scripts/ui/focus_scroll.gd`): it scrolls the focused
 control into view with room for the outline, and the list content sits in a
 `MarginContainer` with `FocusScroll.PADDING` on every side.
+
+The TV test plays with remote key presses on a 1080p and a 720p TV: Select starts a run,
+Left / Right / Up / Select move and jump, Back, Menu and Play/Pause pause and resume (a
+Back press counts once, though Android reports it twice), Back leaves every menu, and
+menus and the HUD stay inside the safe area. It also checks that a second gamepad works.
 
 The fairness test checks the points of *Fair on every screen* in the classic window,
 16:9, 20:9, a tall window and on a phone held sideways and upright. It checks that:
@@ -270,7 +284,9 @@ npx firebase emulators:exec --only functions,firestore \
 | Preset | Output |
 | :----- | :----- |
 | `Windows Desktop` | `../builds/windows/Pistachio.exe` (x86_64, PCK embedded, icon and version info) |
-| `Android` | `../builds/android/Pistachio.apk` (prebuilt template, for testing and sideloading) |
+| `Linux` | `../builds/linux/Pistachio.x86_64` (x86_64, PCK embedded) |
+| `macOS` | `../builds/macos/Pistachio.zip` (universal `.app`, signed ad hoc) |
+| `Android` | `../builds/android/Pistachio.apk` (Gradle build, for testing and sideloading on phones, tablets and TVs) |
 | `Web` | `../builds/web/index.html` (no thread support, PWA enabled) |
 | `Android Play Store` | `../builds/android-play/Pistachio.aab` (Gradle build, target SDK 36) |
 | `iOS` | Xcode project / `.ipa` (needs macOS and Xcode to build) |
@@ -279,8 +295,9 @@ Paths are relative to this folder, so exports end up in `builds/` at the reposit
 root (git-ignored). Install the matching export templates once via
 *Editor → Manage Export Templates…*. Android exports additionally need the Android
 SDK, Java 17 and a debug keystore configured in *Editor → Editor Settings → Export →
-Android*; the Play Store preset also needs *Project → Install Android Build Template…*
-and a release keystore.
+Android*; both Android presets also need *Project → Install Android Build Template…*
+(they are Gradle builds, so the `android_tv` plugin can add the TV banner), and the Play
+Store preset a release keystore.
 
 Platform files that are not part of the game live in `platform/` (Windows icon, Android
 launcher icons, iOS app icon, the web boot check and share image). Every folder there

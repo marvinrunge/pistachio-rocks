@@ -6,11 +6,12 @@ the shared composite action [`.github/actions/setup-godot`](../.github/actions/s
 
 | Workflow | Runs on | Produces | Secrets |
 | :-- | :-- | :-- | :-- |
-| [Test](../.github/workflows/test.yml) | every push and pull request touching the game | smoke test (all menus, nuts, seasons, events) | – |
-| [Web](../.github/workflows/web.yml) | `main`, pull requests, `v*` tags | `pistachio-web`, deploy to [pistachio.rocks](https://pistachio.rocks/), PR previews | `FIREBASE_SERVICE_ACCOUNT` |
+| [Test](../.github/workflows/test.yml) | every push and pull request touching the game | smoke test (all menus, nuts, seasons, events), focus, TV remote and fairness tests | – |
+| [Web](../.github/workflows/web.yml) | `main`, pull requests, `v*` tags | `pistachio-web` (game and [downloads page](#downloads-page)), deploy to [pistachio.rocks](https://pistachio.rocks/), PR previews | `FIREBASE_SERVICE_ACCOUNT` |
 | [Windows](../.github/workflows/windows.yml) | `main`, pull requests, `v*` tags | `pistachio-windows` (`Pistachio.exe`) | – |
-| [Android](../.github/workflows/android.yml) | `main`, pull requests | `pistachio-android-debug` (debug APK) | optional `ANDROID_DEBUG_KEYSTORE_BASE64` |
-| [Android release](../.github/workflows/android-release.yml) | `v*` tags, manual | signed AAB + APK, upload to Google Play | `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` |
+| [Desktop](../.github/workflows/desktop.yml) | `main`, pull requests, `v*` tags | `pistachio-linux` (x86_64), `pistachio-macos` (universal `.app`) | – |
+| [Android](../.github/workflows/android.yml) | `main`, pull requests | `pistachio-android-debug` (debug APK for phones, tablets and TVs) | optional `ANDROID_DEBUG_KEYSTORE_BASE64` |
+| [Android release](../.github/workflows/android-release.yml) | `v*` tags, manual | signed AAB (Google Play) + APK (download), upload to Google Play | `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` |
 | [iOS](../.github/workflows/ios.yml) | `v*` tags, manual | Xcode project, unsigned or signed `.ipa`, TestFlight upload | optional, see [iOS](#-ios-optional) |
 | [Backend](../.github/workflows/backend.yml) | pushes and pull requests touching `functions/`, the Firebase config or the game | emulator tests of the online leaderboard (functions and Godot client), deploy of the functions and Firestore config from `main` | `FIREBASE_SERVICE_ACCOUNT` (with the [extra roles](#service-account-roles)) |
 
@@ -26,15 +27,23 @@ once it is on the default branch. Artifacts are attached to each run.
    git tag v0.5.0
    git push origin v0.5.0
    ```
-3. The tag runs the smoke test and then:
-   - **Web** attaches `Pistachio-v0.5.0-web.zip` to the GitHub release (the live site is
-     deployed from `main`, not from tags),
-   - **Windows** attaches `Pistachio-v0.5.0-windows-x86_64.zip`,
-   - **Android release** attaches the signed AAB and APK and uploads the AAB to the
-     Google Play **internal** track as a **draft**,
-   - **iOS** builds the app and, with the Apple secrets set, uploads it to TestFlight.
+3. The tag runs the smoke test and then attaches these files to the GitHub release:
 
+   | Workflow | File |
+   | :-- | :-- |
+   | Web | `Pistachio-web.zip` (the live site is deployed from `main`, not from tags) |
+   | Windows | `Pistachio-windows-x86_64.zip` |
+   | Desktop | `Pistachio-linux-x86_64.tar.gz`, `Pistachio-macos.zip` |
+   | Android release | `Pistachio-android.apk` (signed; the AAB goes to the Google Play **internal** track as a **draft** and is not attached) |
+
+   **iOS** builds the app and, with the Apple secrets set, uploads it to TestFlight.
    The GitHub release is created by whichever workflow gets there first.
+
+   The file names carry no version, so
+   `https://github.com/marvinrunge/pistachio-rocks/releases/latest/download/<file>` always
+   serves the newest release. The [downloads page](#downloads-page) links there. A release
+   only becomes "latest" once it is published (not a draft or pre-release); the first one
+   needs the Android signing secrets, or the APK link stays "Coming soon".
 
 Secrets are added under **Settings → Secrets and variables → Actions → New repository
 secret**, or with the GitHub CLI (`gh secret set NAME`). Never commit keystores,
@@ -51,12 +60,39 @@ to [pistachio.rocks](https://pistachio.rocks/) on Firebase Hosting.
 | :--- | :--- |
 | Push to `main` touching `godot/`, CI or Firebase config; manual run on `main` | smoke test, export, boot check, deploy to the **live** channel |
 | Pull request | export and boot check; pull requests from branches of this repository also get a Firebase **preview channel** (7 days), linked in a PR comment |
-| Tag `v*` | smoke test, export, boot check, `Pistachio-<tag>-web.zip` attached to the GitHub release |
+| Tag `v*` | smoke test, export, boot check, `Pistachio-web.zip` attached to the GitHub release |
 | Manual run on another branch | export and boot check |
 
 The boot check (`godot/platform/web/boot_check.cjs`) serves the build, opens it in headless
 Chrome, waits for the start screen, starts a run and fails on console errors or a blank canvas.
+It then runs `godot/platform/web/download_check.cjs` on the downloads page (see below).
 Artifacts: `pistachio-web` (the site) and `pistachio-web-boot-check` (screenshots, console log).
+
+### Downloads page
+
+[pistachio.rocks/download](https://pistachio.rocks/download/) lists every build:
+Android (phones and tablets), Fire TV and Android TV, Windows, macOS, Linux, and how to
+play on iPhone and iPad (in Safari, added to the Home Screen). The page is
+`godot/platform/web/download/index.html`; the export job copies it with the Fredoka font
+and its licence to `builds/web/download/`.
+
+- The links point to `releases/latest/download/<file>` on GitHub, so a new release needs
+  no change to the page. In the browser the page asks the GitHub API for the latest
+  release to show its version, date and file sizes, and marks files the release does not
+  have as "Coming soon" (all of them until the first release).
+- The visitor's own platform comes first, with a "For this device" badge (Fire TV and
+  Android TV are told apart from phones by their user agent).
+- `STORES` at the top of the script holds the store pages (Google Play, Amazon Appstore).
+  They are empty; fill in a URL once the app is live there and the page shows the badge.
+- `firebase.json` redirects `/download` to `/download/` and **`/apk`** to the latest
+  `Pistachio-android.apk`. The short link is for typing on a TV remote, for example in
+  the *Downloader* app on a Fire TV.
+- The web game shows a **Get the app** button on the start screen that opens the page
+  (not on iPhone and iPad, which play in the browser).
+
+`download_check.cjs` opens the page with a mocked release (one file missing on purpose) as a
+Fire TV and checks the font, the order of the cards, the links and sizes of released files and
+that every link names a file a workflow uploads.
 
 **Secret:** `FIREBASE_SERVICE_ACCOUNT`, the JSON key of a service account in the Firebase
 project `pistachio-rocksgit-75387-5c432` with the roles *Firebase Hosting Admin*,
@@ -81,6 +117,8 @@ Deploying by hand:
 ```bash
 godot --headless --path godot --export-release "Web" "$PWD/builds/web/index.html"
 cp godot/platform/web/og-image.png godot/platform/web/sw.js builds/web/
+mkdir -p builds/web/download
+cp godot/platform/web/download/index.html godot/fonts/Fredoka.ttf godot/fonts/OFL.txt builds/web/download/
 python3 -m http.server --directory builds/web   # test on http://localhost:8000
 firebase deploy --only hosting
 ```
@@ -117,11 +155,38 @@ single `Pistachio.exe` (x86_64, game data embedded).
   artifact: `Pistachio.exe`, `README.txt` and `licenses/` (Fredoka OFL, Godot Engine
   licence and third-party notices).
 - On a `v*` tag it also runs the smoke test and attaches
-  `Pistachio-<tag>-windows-x86_64.zip` to the GitHub release for that tag. Bump
+  `Pistachio-windows-x86_64.zip` to the GitHub release for that tag. Bump
   `GAME_VERSION` before tagging; a mismatch only produces a warning.
 
 No secrets are needed. The exe is not code-signed, so Windows SmartScreen warns on the
 first start ("More info" → "Run anyway").
+
+---
+
+## 🐧 Linux and 🍎 macOS
+
+`.github/workflows/desktop.yml` exports both on `ubuntu-latest`:
+
+| Preset | Artifact | Release file | Contents |
+| :-- | :-- | :-- | :-- |
+| **Linux** | `pistachio-linux` | `Pistachio-linux-x86_64.tar.gz` | `Pistachio.x86_64` (game data embedded), `README.txt`, `licenses/` |
+| **macOS** | `pistachio-macos` | `Pistachio-macos.zip` | `Pistachio.app` (universal: Apple silicon and Intel), `README.txt`, `licenses/` |
+
+- The Linux job checks that the file is an x86-64 ELF executable and starts it headless for
+  300 frames; any script error fails the build.
+- The macOS job stamps `GAME_VERSION` into the bundle's version, then checks the bundle, the
+  universal binary, the execute bit and `Info.plist`. The zip is re-packed with `zip -y` so
+  the framework symlinks survive.
+- On a `v*` tag both are attached to the GitHub release.
+
+The macOS app is only signed ad hoc (no Apple Developer ID, no notarization), so Gatekeeper
+blocks the first start: open it, then **System Settings → Privacy & Security → Open
+Anyway**. The README in the zip says so. With a paid Apple account, Developer ID signing
+and notarization can be switched on in the **macOS** preset (`codesign/*`,
+`notarization/*`); the certificate and an App Store Connect API key would then need to be
+secrets.
+
+On Linux, unpack and run `./Pistachio.x86_64` (it needs a desktop with OpenGL 3.3 or Vulkan).
 
 ---
 
@@ -130,10 +195,11 @@ first start ("More info" → "Run anyway").
 ### Debug APK for testers (`android.yml`)
 
 Every push to `main`, every pull request that touches `godot/` or `.github/actions/`, and
-manual runs export the **Android** preset (Godot's prebuilt template, no Gradle) as a debug
-APK for arm64-v8a and armeabi-v7a devices running Android 7.0 (API 24) or later. Download
-the `pistachio-android-debug` artifact from the run, unzip it and install `Pistachio.apk`
-(allow "Install unknown apps", or `adb install -r Pistachio.apk`).
+manual runs export the **Android** preset (a Gradle build, target SDK 36) as a debug APK for
+arm64-v8a and armeabi-v7a devices running Android 7.0 (API 24) or later: phones, tablets,
+Android TV and Fire TV. Download the `pistachio-android-debug` artifact from the run, unzip
+it and install `Pistachio.apk` (allow "Install unknown apps", or `adb install -r
+Pistachio.apk`; on a TV see [Fire TV](#-fire-tv-and-android-tv)).
 
 Each build's version code is the workflow run number and its version name is
 `<GAME_VERSION>-dev.<run>+<commit>`. Without the optional secret below, every build is signed
@@ -154,9 +220,11 @@ workflow, choosing the track and status), does the following:
 
 1. Runs the smoke test.
 2. Exports a signed **AAB** (preset **Android Play Store**: Gradle build, target SDK 36,
-   min SDK 24) and a signed universal **APK** for sideloading, and uploads both as the
-   `pistachio-android-aab` and `pistachio-android-apk` artifacts.
-3. On tags, attaches both files to the GitHub release for that tag.
+   min SDK 24) and a signed universal **APK** for sideloading (preset **Android**), and
+   uploads both as the `pistachio-android-aab` and `pistachio-android-apk` artifacts. Both
+   carry the [TV entries](#-fire-tv-and-android-tv), which the job checks.
+3. On tags, attaches the APK as `Pistachio-android.apk` to the GitHub release for that tag
+   (the download on pistachio.rocks). The AAB is only for Google Play.
 4. Uploads the AAB to Google Play for `rocks.pistachio.game`. Tag pushes go to the
    **internal** track as a **draft**; manual runs use the track and status you choose.
 
@@ -170,8 +238,9 @@ with every run. Releases fail if the signing secrets are missing. Without the Pl
 upload is skipped (with a notice) and the AAB is still built.
 
 The sideload APK is signed with the upload key, not Google's app signing key. Android
-therefore treats it as a different app from the Play Store version: uninstall one before
-installing the other.
+therefore treats it as a different app from the Play Store version (and from the Amazon
+Appstore version, which Amazon signs): uninstall one before installing the other, which
+deletes the local saves.
 
 #### One-time setup
 
@@ -190,12 +259,23 @@ installing the other.
    gh secret set ANDROID_KEYSTORE_PASSWORD      # paste the keystore password
    gh secret set ANDROID_KEY_ALIAS --body upload
    ```
-3. **Create the app in [Play Console](https://play.google.com/console)**: Create app → name
+3. **Create a [Play Console](https://play.google.com/console/signup) developer account**
+   (one-off fee of 25 USD, identity check with an ID document). For a **personal** account
+   created after November 2023, Google requires a **closed test with at least 12 testers who
+   stay opted in for 14 days in a row** before production access can be requested
+   (Test and release → Production → Apply for production). Organisation accounts (with a
+   D-U-N-S number) skip that. Google is also rolling out **developer verification**: register
+   the package name `rocks.pistachio.game` and the SHA-256 of the signing certificate when
+   Play Console asks; apps from Play Console accounts are registered there.
+4. **Create the app in [Play Console](https://play.google.com/console)**: Create app → name
    "Pistachio", type Game, free. Work through the "Set up your app" tasks (privacy policy, app
    access, ads, content rating, target audience, data safety, store listing). For data safety:
    runs posted to the world leaderboard send the chosen name and the game stats of the run
    (no account, no device ID); posting is optional and can be switched off on the name entry.
-4. **Make the first upload by hand.** The Play API cannot create an app's first release.
+   Store listing graphics: run `godot/tools/make_store_art.gd` (see
+   [Store art](#store-art)) for the 512 px icon, the 1024 × 500 feature graphic and TV
+   screenshots; phone screenshots can be taken on a phone.
+5. **Make the first upload by hand.** The Play API cannot create an app's first release.
    Run *Android release* manually once before adding the Play secret, download the
    `pistachio-android-aab` artifact, then in Play Console go to Test and release → Testing →
    Internal testing → Create new release and upload `Pistachio-<version>.aab`.
@@ -203,7 +283,7 @@ installing the other.
    signing key. Your keystore becomes the *upload key*; Google signs what users install.
    ⚠️ This first upload fixes the package name `rocks.pistachio.game` for good: it can never
    be changed afterwards.
-5. **Create a service account for uploads:**
+6. **Create a service account for uploads:**
    1. In [Google Cloud Console](https://console.cloud.google.com/), pick or create a project
       and enable the **Google Play Android Developer API**.
    2. Go to IAM & Admin → Service accounts → Create service account (for example
@@ -218,10 +298,92 @@ installing the other.
       gh secret set GOOGLE_PLAY_SERVICE_ACCOUNT_JSON < service-account.json
       ```
 
+7. **Android TV:** in Play Console go to Test and release → Advanced settings → Form factors,
+   add **Android TV** and opt in. The TV listing needs the TV banner (1280 × 720,
+   `tv_banner_1280x720.png`) and at least one TV screenshot (1920 × 1080); Google then reviews
+   the app against its TV quality guidelines (remote navigation, no touch needed, Back
+   works), which the TV mode meets.
+
 After a tag push the release appears as a **draft on the internal track**. Review it in Play
 Console and roll it out, or promote it to other tracks. `draft` is the only status Google Play
 accepts until the app has been published. After that, a manual run with status `completed`
-rolls a release out directly.
+rolls a release out directly. The way to production for a new personal account: internal
+test → closed test with 12+ testers for 14 days → apply for production → production
+release.
+
+---
+
+## 📺 Fire TV and Android TV
+
+The Android builds run on TVs and the game is played with the remote:
+
+| Remote | In a run | In menus |
+| :-- | :-- | :-- |
+| Left / Right | move | move the focus |
+| Up or Select (centre) | jump | Up moves the focus, Select confirms |
+| Back | pause, again to resume | one screen back; on the start screen it closes the app |
+| Menu or Play/Pause | pause and resume | – |
+
+Gamepads paired with the TV work too (A jumps and confirms, B goes back). How it works:
+
+- **TV mode** (`ScreenFit.tv`, detected through the Android features
+  `android.software.leanback` and `amazon.hardware.fire_tv`, or forced with `-- --tv`)
+  keeps menus and the HUD inside a 5 % safe area, hides the on-screen pause and full-screen
+  buttons, focuses *Save* on the name entry and shows the remote's controls under How to
+  Play.
+- `project.godot` sets `application/config/quit_on_go_back=false`; `main.gd` handles Back
+  (the go-back request and the Back key arrive in the same frame and count once).
+- `godot/tests/tv_test.gd` plays the menus and a run with remote key presses at 1080p and
+  720p and checks the safe area (CI runs it with the other tests).
+
+**Manifest:** the editor plugin `godot/addons/android_tv/` adds, for Gradle builds, the
+features touchscreen, faketouch, leanback and gamepad as *not required* (without that,
+Play hides the app on TVs) and the TV banner (`godot/platform/android/tv_banner.png`,
+320 × 180) as `android:banner`. *Show in Android TV* in both Android presets adds the
+`LEANBACK_LAUNCHER` entry. `.github/actions/setup-android/check_tv.sh` checks every APK
+for all of it.
+
+### Store art
+
+```bash
+xvfb-run -a -s "-screen 0 2048x1280x24" godot --path godot --rendering-driver opengl3 \
+  --fixed-fps 60 -s res://tools/make_store_art.gd
+```
+
+renders `godot/platform/android/tv_banner.png` (committed) and, into `builds/store/`:
+`tv_banner_1280x720.png`, `feature_graphic_1024x500.png`, `icon_512.png`, `icon_114.png`,
+`tv_background_1920x1080.png` and five 1920 × 1080 screenshots in TV mode.
+
+### Sideloading on a Fire TV
+
+1. Settings → My Fire TV → Developer options → **Install unknown apps** → allow
+   *Downloader* (install the free *Downloader* app from the Appstore first). If Developer
+   options are hidden: Settings → My Fire TV → About, press Select on the device name
+   seven times.
+2. In Downloader, enter `pistachio.rocks/apk` and install.
+
+The same APK works on Android TV / Google TV (install it with a file manager or
+`adb install`). Fire TV devices with **Vega OS** (for example the Fire TV Stick 4K Select
+from 2025) cannot run Android apps at all, neither sideloaded nor from the Appstore.
+
+### Amazon Appstore
+
+1. Create a free account in the [Amazon Developer Console](https://developer.amazon.com/apps-and-games).
+2. Add a new app (Android), category *Games → Arcade*.
+3. Upload the signed APK from a release (`Pistachio-android.apk`; Amazon signs what it
+   delivers with its own key). Under **Device support** keep the Fire TV models (and Fire
+   tablets, if wanted); Amazon lists the matching devices from the manifest. Since August
+   2025 the Amazon Appstore only serves Fire devices, not other Android phones.
+4. Store listing: icons 512 × 512 and 114 × 114 (`icon_512.png`, `icon_114.png`), Fire TV
+   app icon 1280 × 720 (`tv_banner_1280x720.png`), Fire TV background 1920 × 1080
+   (`tv_background_1920x1080.png`), at least three screenshots (the TV screenshots, 1920 ×
+   1080), a short and a long description, a privacy policy URL and the content rating
+   questionnaire.
+5. Submit. Amazon tests the Fire TV build against its criteria (remote navigation, Back,
+   no touch required, safe area), which the TV mode is built for. Once it is live, add the
+   store URL to `STORES` on the [downloads page](#downloads-page).
+
+There is no Amazon upload in CI; each update is uploaded by hand in the Developer Console.
 
 ---
 

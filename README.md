@@ -8,9 +8,12 @@ catch water drops to repair your shell and pick a new skill every month.
 
 [![Pistachio Gameplay Screenshot](https://user-images.githubusercontent.com/1052733/215403014-7e504c3c-8291-4c28-912a-436f937e289f.gif)](https://pistachio.rocks/)
 
+**[Downloads](https://pistachio.rocks/download/)** for Android phones and tablets,
+Fire TV and Android TV (played with the remote), Windows, macOS and Linux.
+
 The game is made with [Godot 4](https://godotengine.org/) and lives in
-[`godot/`](godot/). The same project is exported for the web, Windows, Android
-and iOS. An earlier React + Canvas version has been retired.
+[`godot/`](godot/). The same project is exported for the web, Windows, macOS, Linux,
+Android (including TVs) and iOS. An earlier React + Canvas version has been retired.
 
 ## ✨ Features
 
@@ -23,7 +26,7 @@ and iOS. An earlier React + Canvas version has been retired.
 - **World leaderboard:** post your run and see how it ranks worldwide (optional; every
   score is also kept on your device).
 - **Achievements** with in-run rewards and procedural sound.
-- **Keyboard, gamepad and touch** controls.
+- **Keyboard, gamepad, touch and TV remote** controls.
 - **Fair on every screen:** the field fills any screen, but every 800 px of it is as busy
   as the classic window and the game runs the same at any frame rate. The leaderboard
   shows which controls each run used.
@@ -51,11 +54,13 @@ GitHub Actions builds every platform from the same Godot project:
 | :-- | :-- | :-- |
 | Web | [`web.yml`](.github/workflows/web.yml) | deployed to [pistachio.rocks](https://pistachio.rocks/) (Firebase Hosting) from `main` |
 | Windows | [`windows.yml`](.github/workflows/windows.yml) | `Pistachio.exe` |
-| Android | [`android.yml`](.github/workflows/android.yml) | debug APK for testers |
-| Google Play | [`android-release.yml`](.github/workflows/android-release.yml) | signed AAB uploaded to Google Play on `v*` tags |
+| Linux, macOS | [`desktop.yml`](.github/workflows/desktop.yml) | `Pistachio.x86_64`, `Pistachio.app` (universal) |
+| Android | [`android.yml`](.github/workflows/android.yml) | debug APK for testers (phones, tablets, Android TV, Fire TV) |
+| Google Play | [`android-release.yml`](.github/workflows/android-release.yml) | signed AAB uploaded to Google Play and signed APK for the downloads page on `v*` tags |
 | iOS (optional) | [`ios.yml`](.github/workflows/ios.yml) | Xcode project, signed `.ipa` and TestFlight upload with an Apple Developer account |
 | Online leaderboard | [`backend.yml`](.github/workflows/backend.yml) | Cloud Functions and Firestore config in [`functions/`](functions/), tested against the Firebase emulators and deployed from `main` |
 
-The smoke, focus and fairness tests ([`test.yml`](.github/workflows/test.yml)) run on every change. Pushing a tag
-such as `v0.5.0` builds all platforms and attaches them to a GitHub release. The required
+The smoke, focus, TV and fairness tests ([`test.yml`](.github/workflows/test.yml)) run on every change. Pushing a tag
+such as `v0.5.0` builds all platforms and attaches them to a GitHub release, which
+[pistachio.rocks/download](https://pistachio.rocks/download/) links to. The required
 secrets and the one-time store setup are described in [`docs/RELEASING.md`](docs/RELEASING.md).

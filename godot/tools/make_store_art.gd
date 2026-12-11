@@ -12,13 +12,17 @@ extends SceneTree
 ## - `platform/android/tv_banner.png` (320 × 180): the banner Android TV and
 ##   Fire TV show in their app rows. Committed: the export reads it.
 ## - `builds/store/` (not committed): `tv_banner_1280x720.png` (Google Play's TV
-##   banner and Amazon's Fire TV app icon), `tv_background_1920x1080.png`
+##   banner and Amazon's Fire TV app icon), `feature_graphic_1024x500.png`
+##   (Google Play), `icon_512.png` and `icon_114.png` (store icons, from the
+##   iOS icon that `tools/make_icons.gd` renders), `tv_background_1920x1080.png`
 ##   (Amazon's Fire TV background) and five TV screenshots at 1920 × 1080,
 ##   taken in TV mode as a Fire TV shows the game.
 
 const BANNER := "res://platform/android/tv_banner.png"
 const STORE := "res://builds/store"
 const BANNER_SIZE := Vector2i(1280, 720)
+const FEATURE_SIZE := Vector2i(1024, 500)
+const ICON := "res://platform/ios/app_icon_1024.png"
 const TV_SIZE := Vector2i(1920, 1080)
 ## A 1080p TV draws two pixels per density-independent pixel.
 const TV_DP_PER_PIXEL := 0.5
@@ -55,7 +59,7 @@ func _run() -> void:
 	await _resize(BANNER_SIZE)
 	_main._show_start()
 	_main.get_node("Screens").visible = false
-	var logo := await _add_logo()
+	var logo := await _add_logo(1.0)
 	await _frames(30)
 	var banner := await _capture()
 	_save(banner, STORE + "/tv_banner_1280x720.png")
@@ -63,6 +67,20 @@ func _run() -> void:
 	small.resize(320, 180, Image.INTERPOLATE_LANCZOS)
 	_save(small, BANNER)
 	logo.queue_free()
+
+	# Google Play's feature graphic: the same, wider.
+	await _resize(FEATURE_SIZE)
+	logo = await _add_logo(1.0)
+	await _frames(30)
+	_save(await _capture(), STORE + "/feature_graphic_1024x500.png")
+	logo.queue_free()
+
+	var icon := Image.load_from_file(ProjectSettings.globalize_path(ICON))
+	for size in [512, 114]:
+		var copy := icon.duplicate()
+		copy.convert(Image.FORMAT_RGB8)
+		copy.resize(size, size, Image.INTERPOLATE_LANCZOS)
+		_save(copy, STORE + "/icon_%d.png" % size)
 
 	# The backdrop alone, for Amazon's Fire TV background.
 	await _resize(TV_SIZE)
@@ -127,18 +145,19 @@ func _play(season: String, event: String, month: int, frames: int) -> void:
 	await _frames(2)
 
 
-## The start screen's logo (nut and title), big and centred on the banner.
-func _add_logo() -> CanvasLayer:
+## The start screen's logo (nut and title), centred on the screen and drawn
+## [param scale] times its size on the banner.
+func _add_logo(scale: float) -> CanvasLayer:
 	var layer := CanvasLayer.new()
 	layer.layer = 50
 	root.add_child(layer)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 36)
+	row.add_theme_constant_override("separation", roundi(36 * scale))
 	layer.add_child(row)
 	var nut := NutPortrait.new()
 	nut.open = 0.12
-	nut.custom_minimum_size = Vector2(190, 260)
+	nut.custom_minimum_size = Vector2(190, 260) * scale
 	row.add_child(nut)
 	var title := Label.new()
 	title.theme_type_variation = &"TitleLabel"
@@ -147,12 +166,13 @@ func _add_logo() -> CanvasLayer:
 	row.add_child(title)
 	# Theme lookups work once the nodes are in the tree.
 	await process_frame
-	var scale := 128.0 / title.get_theme_font_size("font_size")
-	title.add_theme_font_size_override("font_size", 128)
+	var font_size := roundi(128 * scale)
+	var factor := float(font_size) / title.get_theme_font_size("font_size")
+	title.add_theme_font_size_override("font_size", font_size)
 	for constant in ["outline_size", "shadow_offset_y"]:
-		title.add_theme_constant_override(constant, roundi(title.get_theme_constant(constant) * scale))
+		title.add_theme_constant_override(constant, roundi(title.get_theme_constant(constant) * factor))
 	for part in ["seed", "shell-left", "shell-right"]:
-		var texture := _svg_texture(part, 260.0)
+		var texture := _svg_texture(part, 260.0 * scale)
 		match part:
 			"seed": nut._seed = texture
 			"shell-left": nut._left = texture
@@ -160,7 +180,8 @@ func _add_logo() -> CanvasLayer:
 	nut.queue_redraw()
 	await _frames(2)
 	row.reset_size()
-	row.position = ((Vector2(BANNER_SIZE) - row.size) * 0.5).round()
+	# The layer works in the stretched view's units, not in pixels.
+	row.position = ((root.get_visible_rect().size - row.size) * 0.5).round()
 	return layer
 
 
