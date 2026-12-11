@@ -27,8 +27,8 @@ func _ready() -> void:
 	_fullscreen_button.pressed.connect(func():
 		Sfx.play_ui_select()
 		Ui.toggle_fullscreen())
-	# Phones and tablets already run full screen.
-	_fullscreen_button.visible = not OS.has_feature("mobile")
+	# Phones, tablets and TVs already run full screen.
+	_fullscreen_button.visible = not OS.has_feature("mobile") and not ScreenFit.tv
 	_rotate_note = PanelContainer.new()
 	_rotate_note.theme_type_variation = &"HudPanel"
 	_rotate_note.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
