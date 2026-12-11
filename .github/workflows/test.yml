@@ -62,6 +62,20 @@ jobs:
             exit 1
           fi
 
+      - name: Run the TV test
+        # A run played with the keys of a TV remote (Fire TV, Android TV) at
+        # 1080p and 720p: Back is handled once, and the HUD and the menus keep
+        # clear of the screen edges.
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/tv-test.log"
+          godot --headless --path godot --fixed-fps 60 -s res://tests/tv_test.gd 2>&1 | tee "$log"
+          if grep -nE "SCRIPT ERROR|Parse Error" "$log"; then
+            echo "::error::The TV test logged script errors."
+            exit 1
+          fi
+
       - name: Run the fairness test
         # Same warning time, density and Seismic Slam reach on four screen
         # shapes, and the same seeded run at 30, 60 and 144 fps (the test
@@ -84,5 +98,6 @@ jobs:
           path: |
             ${{ runner.temp }}/smoke-test.log
             ${{ runner.temp }}/focus-test.log
+            ${{ runner.temp }}/tv-test.log
             ${{ runner.temp }}/fairness-test.log
           if-no-files-found: ignore

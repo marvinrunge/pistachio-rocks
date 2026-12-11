@@ -21,6 +21,9 @@ Every nut has its own base values for shell, speed and water healing, plus perks
 [b][color=#a3e635]Achievements[/color][/b]
 Rain Dancer spawns a healing fountain, Rock Breaker charges a Seismic Slam for your next landing and Escape The Reaper grows an extra shell layer."""
 
+## Back requests this few frames apart are one press (see [method _go_back]).
+const BACK_REPEAT_FRAMES := 3
+
 const CONTROLS_TEXT := """Keyboard: [b]A / D[/b] or the [b]arrow keys[/b] to move, [b]Space, W, Up[/b] or [b]Enter[/b] to jump.
 Touch: hold the left or right half of the screen to walk, swipe up to jump.
 Gamepad: left stick or D-pad to move, bottom face button or [b]Up[/b] to jump.
@@ -50,9 +53,9 @@ The nut artwork is hand-drawn as SVG. The UI font is Fredoka (SIL Open Font Lice
 var _rotate_hint: RotateHint
 
 var _screen := Screen.START
-## When Back was last handled: Android sends one press of the remote's Back
-## button both as a key and as a go-back request.
-var _last_back_msec := -1000
+## Frame in which Back was last handled: Android sends one press of the
+## remote's Back button both as a key and as a go-back request.
+var _last_back_frame := -100
 var _last_rank := 0
 var _last_stats: Dictionary = {}
 
@@ -129,10 +132,10 @@ static func _is_tv_media_key(event: InputEvent) -> bool:
 ## The Back button of a remote, a phone or a gamepad: pauses a run, resumes a
 ## paused one, leaves menus and, on the start screen of an Android app, quits.
 func _go_back() -> void:
-	var now := Time.get_ticks_msec()
-	if now - _last_back_msec < 300:
+	var frame := Engine.get_process_frames()
+	if frame - _last_back_frame <= BACK_REPEAT_FRAMES:
 		return
-	_last_back_msec = now
+	_last_back_frame = frame
 	match _screen:
 		Screen.PLAYING:
 			_pause()

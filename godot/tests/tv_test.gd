@@ -125,12 +125,14 @@ func _play_with_remote(screen: String) -> void:
 		await _physics(70)
 
 	# Back pauses once, although Android also sends a go-back request for it.
-	await _tap(KEY_BACK)
+	_send(_key(KEY_BACK, true))
 	_main.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	await _frames(1)
+	_send(_key(KEY_BACK, false))
 	await _frames(2)
 	_expect(_main._screen == _main.Screen.PAUSED, "%s: Back pauses (and only once)" % screen)
 	_check_menu(screen, "pause menu", safe)
-	await create_timer(0.35).timeout
+	await _frames(_main.BACK_REPEAT_FRAMES + 1)
 	_main.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
 	await _frames(2)
 	_expect(_main._screen == _main.Screen.PLAYING, "%s: Back resumes" % screen)
@@ -159,11 +161,11 @@ func _play_with_remote(screen: String) -> void:
 	_check_menu(screen, "name entry", safe)
 	focused = root.gui_get_focus_owner()
 	_expect(focused != null and focused.name == "SubmitButton", "%s: Save has the focus, not the name field" % screen)
-	await create_timer(0.35).timeout
+	await _frames(_main.BACK_REPEAT_FRAMES + 1)
 	await _tap(KEY_BACK)
 	_expect(_main._screen == _main.Screen.HIGH_SCORES, "%s: Back saves the score" % screen)
 	_check_menu(screen, "high scores", safe)
-	await create_timer(0.35).timeout
+	await _frames(_main.BACK_REPEAT_FRAMES + 1)
 	await _tap(KEY_BACK)
 	_expect(_main._screen == _main.Screen.START, "%s: Back leaves the high scores" % screen)
 
@@ -171,13 +173,13 @@ func _play_with_remote(screen: String) -> void:
 	_main._on_start_action("InstructionsButton")
 	await _frames(3)
 	_check_menu(screen, "how to play", safe)
-	await create_timer(0.35).timeout
+	await _frames(_main.BACK_REPEAT_FRAMES + 1)
 	_send(_button(JOY_BUTTON_B, true))
 	_send(_button(JOY_BUTTON_B, false))
 	await _frames(2)
 	_expect(_main._screen == _main.Screen.START, "%s: B leaves How To Play" % screen)
 	# Outside Android, Back on the start screen does not quit.
-	await create_timer(0.35).timeout
+	await _frames(_main.BACK_REPEAT_FRAMES + 1)
 	await _tap(KEY_BACK)
 	_expect(_main._screen == _main.Screen.START, "%s: Back on the start screen stays" % screen)
 
