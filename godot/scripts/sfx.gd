@@ -1,9 +1,11 @@
 extends Node
 ## Procedural sound effects.
 ##
-## Every sound is synthesised: short PCM buffers are rendered in the
-## background right after startup (one per frame), cached as [AudioStreamWAV]
-## resources and played through a small voice pool.
+## Every sound is synthesised: short PCM buffers are rendered right after
+## startup on worker threads (on a web build without threads, one per frame on
+## the main thread), cached as [AudioStreamWAV] resources and played through a
+## small voice pool. Rendering all of them takes a quarter of a second on a
+## computer and several seconds on a TV stick, too long for the main thread.
 
 const MIX_RATE := 22050
 const VOICE_COUNT := 12
@@ -16,6 +18,11 @@ var _next_voice := 0
 var _cache: Dictionary = {}
 var _muted := false
 var _prewarm_queue: Array = []
+## Renders running on worker threads: key -> task id. Their results land in
+## [member _rendered], guarded by [member _rendered_lock].
+var _renders: Dictionary = {}
+var _rendered: Dictionary = {}
+var _rendered_lock := Mutex.new()
 
 
 func _ready() -> void:
@@ -26,10 +33,18 @@ func _ready() -> void:
 		add_child(player)
 		_voices.append(player)
 	_muted = SaveData.get_muted()
-	_prewarm_queue = SOUNDS.keys()
+	if not OS.has_feature("web") or OS.has_feature("threads"):
+		for key in SOUNDS:
+			_renders[key] = WorkerThreadPool.add_task(_render_ahead.bind(key), false, "Render sound")
+	else:
+		_prewarm_queue = SOUNDS.keys()
 
 
 func _exit_tree() -> void:
+	# Worker thread tasks must end before the game does.
+	for key in _renders:
+		WorkerThreadPool.wait_for_task_completion(_renders[key])
+	_renders.clear()
 	# Release every playback before the audio server shuts down on quit.
 	for voice in _voices:
 		voice.stop()
@@ -169,25 +184,42 @@ func play_ui_select() -> void:
 # --- Synthesis ---------------------------------------------------------------
 
 
-## Renders one not-yet-cached sound per frame, so every buffer is ready long
+## Collects the sounds the worker threads have rendered, or without threads
+## renders one not-yet-cached sound per frame, so every buffer is ready long
 ## before it is first needed and no frame stalls on synthesis mid-run.
-func _prewarm_next() -> void:
-	if _prewarm_queue.is_empty():
-		set_process(false)
-		return
-	_stream(_prewarm_queue.pop_back())
-
-
 func _process(_delta: float) -> void:
-	_prewarm_next()
+	for key in _renders.keys():
+		if WorkerThreadPool.is_task_completed(_renders[key]):
+			_stream(key)
+	if not _prewarm_queue.is_empty():
+		_stream(_prewarm_queue.pop_back())
+	if _renders.is_empty() and _prewarm_queue.is_empty():
+		set_process(false)
 
 
+## The buffer for [param key]: cached, from its worker thread (waiting for it
+## if it is still rendering), or rendered here.
 func _stream(key: String) -> AudioStreamWAV:
 	var stream: AudioStreamWAV = _cache.get(key)
 	if stream == null:
-		stream = _render(SOUNDS[key])
+		if _renders.has(key):
+			WorkerThreadPool.wait_for_task_completion(_renders[key])
+			_renders.erase(key)
+			_rendered_lock.lock()
+			stream = _rendered.get(key)
+			_rendered.erase(key)
+			_rendered_lock.unlock()
+		if stream == null:
+			stream = _render(SOUNDS[key])
 		_cache[key] = stream
 	return stream
+
+
+func _render_ahead(key: String) -> void:
+	var stream := _render(SOUNDS[key])
+	_rendered_lock.lock()
+	_rendered[key] = stream
+	_rendered_lock.unlock()
 
 
 ## Plays a cached sound. `pitch` and `volume` are applied on the voice instead
@@ -204,7 +236,10 @@ func _play(key: String, pitch: float = 1.0, volume: float = 1.0) -> void:
 
 
 ## Mixes every layer into a single 16 bit mono buffer with an exponential decay.
+## Runs on worker threads, so it only reads its argument and uses its own
+## random numbers.
 func _render(layers: Array) -> AudioStreamWAV:
+	var rng := RandomNumberGenerator.new()
 	var longest := 0.0
 	for layer in layers:
 		longest = maxf(longest, float(layer[3]))
@@ -226,7 +261,7 @@ func _render(layers: Array) -> AudioStreamWAV:
 			var frequency: float = lerpf(freq_start, freq_end, progress)
 			phase += TAU * frequency / float(MIX_RATE)
 			var envelope: float = pow(1.0 - progress, 2.0)
-			samples[i] += _wave_sample(wave, phase) * volume * envelope
+			samples[i] += _wave_sample(wave, phase, rng) * volume * envelope
 
 	var data := PackedByteArray()
 	data.resize(frames * 2)
@@ -242,7 +277,7 @@ func _render(layers: Array) -> AudioStreamWAV:
 	return stream
 
 
-func _wave_sample(wave: Wave, phase: float) -> float:
+func _wave_sample(wave: Wave, phase: float, rng: RandomNumberGenerator) -> float:
 	match wave:
 		Wave.SINE:
 			return sin(phase)
@@ -253,5 +288,5 @@ func _wave_sample(wave: Wave, phase: float) -> float:
 		Wave.TRIANGLE:
 			return asin(sin(phase)) * 2.0 / PI
 		Wave.NOISE:
-			return randf() * 2.0 - 1.0
+			return rng.randf() * 2.0 - 1.0
 	return 0.0

@@ -71,6 +71,8 @@ const YEARLY_POOL := [
 	},
 ]
 
+## Skills offered at the end of a month.
+const CHOICE_COUNT := 3
 const MAX_BLOCK_CHANCE := 0.75
 ## Fractions of the nut's base value added per stack.
 const FORTIFICATION_BONUS := 0.25
@@ -148,4 +150,4 @@ static func roll_choices(month_counter: int, block_chance: float, rng: RandomNum
 			var swap = pool[i]
 			pool[i] = pool[j]
 			pool[j] = swap
-	return pool.slice(0, 3)
+	return pool.slice(0, CHOICE_COUNT)

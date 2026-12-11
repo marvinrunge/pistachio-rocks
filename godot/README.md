@@ -124,6 +124,29 @@ of draw calls and the vertex buffers Godot builds for each polygon or circle in 
 In a phone-sized browser window, a blizzard, autumn leaves or a meteor shower now
 cost about as much as a plain spring day; before, they halved the frame rate.
 
+### No stalls on a TV stick
+
+A Fire TV stick runs GDScript roughly ten times slower than a computer, so work
+that takes a few milliseconds on a computer stalls the game there for a visible
+moment. Three things used to happen right when a month ended or started, or just
+after the game opened, and now happen ahead of time:
+
+- **The meadow** (`ground.gd`): thousands of grass blades, flowers and leaves
+  baked into one mesh, 12–19 ms on a computer at TV width. Every look a run can
+  show (spring, summer, the darker thunderstorm summer, autumn) is baked on worker
+  threads as soon as the width is known and kept, so a new season only swaps the
+  mesh. Storms, earthquakes and meteor showers leave the grass alone and keep
+  their season's mesh.
+- **The sounds** (`sfx.gd`): all 20 are synthesised at startup, 230 ms on a
+  computer, on worker threads instead of one per frame on the main thread.
+- **The skill cards** (`ui/level_up_screen.gd`): built once while the start
+  screen shows and refilled each month, instead of built anew.
+
+A web build without thread support still bakes and renders on the main thread:
+the sounds one per frame after startup, each meadow when it is first needed (and
+then kept). The smoke test checks that every meadow and sound is ready and that
+events keep their season's meadow.
+
 ## Characters
 
 Only the pistachio is available at first. Each other nut has its own challenge,

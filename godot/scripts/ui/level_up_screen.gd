@@ -11,6 +11,21 @@ const INPUT_GRACE := 0.6
 
 var _stats: NutStats
 var _photosynthesis_level := 0
+## The cards are built once and filled anew each month: building them each
+## time held up the first frame of the screen on slow TV sticks.
+var _pool: Array[Button] = []
+## Counts [method present] calls, so a grace timer from an earlier one does
+## not enable the cards early.
+var _shown := 0
+
+
+func _ready() -> void:
+	# Built while the start screen shows, not when the first month ends.
+	for i in Skills.CHOICE_COUNT:
+		var card := _build_card()
+		card.visible = false
+		_pool.append(card)
+		_cards.add_child(card)
 
 
 ## `stats` and `photosynthesis_level` let the cards show what a skill is worth
@@ -27,34 +42,41 @@ func present(month_counter: int, choices: Array, stats: NutStats = null, photosy
 	%Title.text = "Month %d survived!" % month_counter
 	_stats = stats
 	_photosynthesis_level = photosynthesis_level
-	Ui.clear_children(_cards)
+	_shown += 1
+	var shown := _shown
 	var buttons: Array[Button] = []
-	for skill in choices:
-		var card := _build_card(skill)
-		_cards.add_child(card)
+	for i in choices.size():
+		if i == _pool.size():
+			var new_card := _build_card()
+			_pool.append(new_card)
+			_cards.add_child(new_card)
+		var card := _pool[i]
+		_fill_card(card, choices[i])
+		card.visible = true
+		card.disabled = true
 		buttons.append(card)
-	for button in buttons:
-		button.disabled = true
+	for i in range(choices.size(), _pool.size()):
+		_pool[i].visible = false
 	get_tree().create_timer(INPUT_GRACE).timeout.connect(func():
+		if shown != _shown:
+			return
 		for button in buttons:
-			if is_instance_valid(button):
-				button.disabled = false
-		if not buttons.is_empty() and is_instance_valid(buttons[0]) and is_visible_in_tree():
+			button.disabled = false
+		if not buttons.is_empty() and is_visible_in_tree():
 			buttons[0].grab_focus())
 
 
-func _build_card(skill: Dictionary) -> Button:
+## An empty card; [method _fill_card] puts a skill on it.
+func _build_card() -> Button:
 	var card := Button.new()
 	card.theme_type_variation = &"CardButton"
 	card.custom_minimum_size = Vector2(220, 250)
 	card.pressed.connect(func():
 		Sfx.play_ui_select()
-		skill_chosen.emit(skill))
-	var accent: Color = skill["color"]
+		skill_chosen.emit(card.get_meta("skill")))
+	# Own copies, so each card's border can take its skill's colour.
 	for state in ["hover", "pressed"]:
-		var style: StyleBoxFlat = card.get_theme_stylebox(state).duplicate()
-		style.border_color = accent
-		card.add_theme_stylebox_override(state, style)
+		card.add_theme_stylebox_override(state, card.get_theme_stylebox(state).duplicate())
 
 	var column := VBoxContainer.new()
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -62,24 +84,41 @@ func _build_card(skill: Dictionary) -> Button:
 	column.add_theme_constant_override("separation", 8)
 	card.add_child(column)
 
-	var icon := Ui.icon_rect(skill["icon"], 64)
+	var icon := Ui.icon_rect("", 64)
+	icon.name = "Icon"
 	icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	column.add_child(icon)
 
-	var title := Ui.label(skill["title"], 22, accent)
+	var title := Ui.label("", 22)
+	title.name = "Title"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(title)
 
-	var text := Skills.describe(skill, _stats, _photosynthesis_level)
-	var description := Ui.label(text, 15, Color(1, 1, 1, 0.85))
+	var description := Ui.label("", 15, Color(1, 1, 1, 0.85))
+	description.name = "Description"
 	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	description.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	description.custom_minimum_size = Vector2(190, 0)
 	description.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	column.add_child(description)
 
-	var hint := Ui.label("Take it", 16, accent.lightened(0.3))
+	var hint := Ui.label("Take it", 16)
+	hint.name = "Hint"
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column.add_child(hint)
 	return card
+
+
+func _fill_card(card: Button, skill: Dictionary) -> void:
+	card.set_meta("skill", skill)
+	var accent: Color = skill["color"]
+	for state in ["hover", "pressed"]:
+		(card.get_theme_stylebox(state) as StyleBoxFlat).border_color = accent
+	var column := card.get_child(0)
+	(column.get_node("Icon") as TextureRect).texture = Ui.icon(skill["icon"])
+	var title: Label = column.get_node("Title")
+	title.text = skill["title"]
+	title.add_theme_color_override("font_color", accent)
+	(column.get_node("Description") as Label).text = Skills.describe(skill, _stats, _photosynthesis_level)
+	(column.get_node("Hint") as Label).add_theme_color_override("font_color", accent.lightened(0.3))

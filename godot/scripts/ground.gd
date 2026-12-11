@@ -6,9 +6,19 @@ extends Node2D
 ## leaves in front of the player, so the nut stands *in* the meadow.
 ##
 ## The decoration has thousands of blades, so it is baked into one ArrayMesh
-## whenever the season, event or width changes, instead of every frame.
+## per look (see [method meadow_look]) and width, instead of every frame. Baking
+## takes a few milliseconds on a computer but far longer on a TV stick, and
+## seasons and events change exactly when a month ends or starts. So the looks
+## a run can show are baked on worker threads as soon as the width is known,
+## and kept: changing the look later only swaps the mesh.
 
 enum Layer { BASE, DECOR }
+
+## Every season and event a run can show, for baking their looks ahead.
+const SCENES := [
+	["spring", ""], ["spring", "storm"], ["summer", ""], ["summer", "thunderstorm"],
+	["summer", "meteorShower"], ["autumn", ""], ["autumn", "earthquake"], ["winter", "blizzard"],
+]
 
 const FLOWER_COLORS := [
 	Color8(248, 113, 113), Color8(251, 191, 36), Color8(167, 139, 250),
@@ -18,6 +28,9 @@ const LEAF_COLORS := [Color8(217, 119, 6), Color8(245, 158, 11), Color8(180, 83,
 ## Grass blades per pixel of width (3 looks dense enough at this size and keeps
 ## the vertex count low).
 const GRASS_DENSITY := 3.0
+## Low bits of a depth sort key that hold the item's index.
+const INDEX_BITS := 20
+const INDEX_MASK := (1 << INDEX_BITS) - 1
 
 @export var layer := Layer.BASE
 
@@ -26,19 +39,40 @@ var current_event := ""
 var time_in_month := 0.0
 var game_width := Consts.GAME_WIDTH
 
-var _baked_key := ""
+## Baked meadows, shared by every DECOR layer, for the width [member _meadow_width]:
+## look -> ArrayMesh. Bakes still running on a worker thread: look -> task id.
+static var _meadows: Dictionary = {}
+static var _bakes: Dictionary = {}
+static var _meadow_width := -1
+## Results of finished background bakes (look -> ArrayMesh), filled by the
+## worker threads, so guarded by a mutex.
+static var _finished: Dictionary = {}
+static var _finished_lock := Mutex.new()
+
+var _drawn_key := ""
 var _mesh: ArrayMesh
 
 
 func _process(_delta: float) -> void:
+	if layer == Layer.DECOR:
+		var look := meadow_look(season, current_event)
+		var key := "%s|%d" % [look, int(game_width)]
+		if key != _drawn_key:
+			_drawn_key = key
+			_mesh = meadow(season, current_event, game_width)
+			queue_redraw()
+		return
 	var key := "%s|%s|%d|%d" % [season, current_event, int(game_width), int(_bottom())]
-	if key != _baked_key:
-		_baked_key = key
-		if layer == Layer.DECOR:
-			_bake_decor()
+	if key != _drawn_key:
+		_drawn_key = key
 		queue_redraw()
-	elif layer == Layer.BASE and current_event == "blizzard":
+	elif current_event == "blizzard":
 		queue_redraw()
+
+
+func _exit_tree() -> void:
+	if layer == Layer.DECOR:
+		_finish_bakes()
 
 
 ## Bottom edge of the visible area: on tall (portrait) screens the viewport
@@ -131,28 +165,102 @@ func _draw_ellipse(center: Vector2, radius: Vector2, color: Color) -> void:
 
 ## Deterministic pseudo random numbers, so the meadow
 ## looks the same every time a season comes around.
-func _rand(seed_value: float) -> float:
+static func _rand(seed_value: float) -> float:
 	var x := sin(seed_value) * 10000.0
 	return x - floorf(x)
 
 
-func _bake_decor() -> void:
-	var items: Array = []  # [y, callable]
+## What the meadow looks like in [param season_] during [param event]. Events
+## that leave the grass alone share their season's look, so a storm or an
+## earthquake does not swap the meadow at all.
+static func meadow_look(season_: String, event: String) -> String:
+	if season_ == "winter":
+		return "winter"
+	return "%s|%d|%d" % [season_, _grass_hue(season_, event), 1 if event == "thunderstorm" else 0]
+
+
+static func _grass_hue(season_: String, event: String) -> int:
+	if season_ == "autumn":
+		return 30
+	if season_ == "summer" or event == "meteorShower":
+		return 110
+	return 142
+
+
+## The baked meadow for [param season_] and [param event] at [param width]:
+## from the cache, from a background bake (waiting for it if it is still
+## running), or baked here. The first call for a width also starts background
+## bakes of every other look a run can show.
+static func meadow(season_: String, event: String, width: float) -> ArrayMesh:
+	if int(width) != _meadow_width:
+		_finish_bakes()
+		_meadows.clear()
+		_meadow_width = int(width)
+		var current := meadow_look(season_, event)
+		if _can_bake_ahead():
+			for scene in SCENES:
+				var look := meadow_look(scene[0], scene[1])
+				if look != current and not _bakes.has(look):
+					_bakes[look] = WorkerThreadPool.add_task(
+						_bake_ahead.bind(look, scene[0], scene[1], width), false, "Bake meadow"
+					)
+	var look := meadow_look(season_, event)
+	if not _meadows.has(look):
+		if _bakes.has(look):
+			WorkerThreadPool.wait_for_task_completion(_bakes[look])
+			_bakes.erase(look)
+		_finished_lock.lock()
+		var mesh: ArrayMesh = _finished.get(look)
+		_finished.erase(look)
+		_finished_lock.unlock()
+		_meadows[look] = mesh if mesh else bake_meadow(season_, event, width)
+	return _meadows[look]
+
+
+## Worker threads are there on every platform but a web build without thread
+## support, where a task would just run on the main thread.
+static func _can_bake_ahead() -> bool:
+	return not OS.has_feature("web") or OS.has_feature("threads")
+
+
+static func _bake_ahead(look: String, season_: String, event: String, width: float) -> void:
+	var mesh := bake_meadow(season_, event, width)
+	_finished_lock.lock()
+	_finished[look] = mesh
+	_finished_lock.unlock()
+
+
+## Waits for the background bakes (they must end before the game does) and
+## keeps what they baked.
+static func _finish_bakes() -> void:
+	for look in _bakes:
+		WorkerThreadPool.wait_for_task_completion(_bakes[look])
+	_bakes.clear()
+	_finished_lock.lock()
+	_meadows.merge(_finished)
+	_finished.clear()
+	_finished_lock.unlock()
+
+
+## Bakes grass blades, spring flowers and autumn leaves into one mesh. It only
+## reads its arguments, so it runs on worker threads too (creating a mesh from a
+## thread is safe with the default rendering thread model).
+static func bake_meadow(season_: String, event: String, width_: float) -> ArrayMesh:
+	var items: Array = []
+	# Painter's algorithm: things further down the screen are closer. Each
+	# item's depth and index go into one integer, so a plain sort orders them.
+	var order := PackedInt64Array()
 	var verts := PackedVector2Array()
 	var colors := PackedColorArray()
 	var top := Consts.GROUND_Y
 
-	if season != "winter":
-		var base_hue := 142.0
-		if season == "summer" or current_event == "meteorShower":
-			base_hue = 110.0
-		if season == "autumn":
-			base_hue = 30.0
-		var darken := 0.6 if current_event == "thunderstorm" else 1.0
-		var count := int(game_width * GRASS_DENSITY)
+	if season_ != "winter":
+		var base_hue := float(_grass_hue(season_, event))
+		var darken := 0.6 if event == "thunderstorm" else 1.0
+		var count := int(width_ * GRASS_DENSITY)
 		for i in count:
 			var s := (i + 1) * 1234.567
-			var x := _rand(s) * game_width
+			var x := _rand(s) * width_
 			var y := top + _rand(s + 1.0) * Consts.GROUND_HEIGHT
 			var height := _rand(s + 2.0) * 15.0 + 10.0
 			var width := _rand(s + 3.0) * 1.2 + 0.8
@@ -161,30 +269,33 @@ func _bake_decor() -> void:
 			var color := Color.from_hsv(
 				fposmod(hue, 1.0), 0.45 + _rand(s + 6.0) * 0.35, (0.35 + _rand(s + 7.0) * 0.4) * darken
 			)
+			order.append(_depth_key(y, items.size()))
 			items.append([y, 0, x, height, width, tilt, color])
 
-	if season == "spring":
-		var flower_count := int(game_width / 6.0)
+	if season_ == "spring":
+		var flower_count := int(width_ / 6.0)
 		for i in flower_count:
 			var s := (i + 1) * 987.654
-			var x := _rand(s) * game_width
+			var x := _rand(s) * width_
 			var base_y := top + _rand(s + 1.0) * Consts.GROUND_HEIGHT
 			var size := _rand(s + 2.0) * 8.0 + 6.0
 			var color: Color = FLOWER_COLORS[int(_rand(s + 3.0) * FLOWER_COLORS.size())]
 			var stalk := _rand(s + 4.0) * 15.0 + 10.0
 			var tilt := (_rand(s + 5.0) - 0.5) * 8.0
+			order.append(_depth_key(base_y, items.size()))
 			items.append([base_y, 1, x, stalk, size, tilt, color])
 
-	if season == "autumn":
+	if season_ == "autumn":
 		for i in 20:
 			var s := (i + 1) * 4321.123
 			var y := top + _rand(s + 1.0) * Consts.GROUND_HEIGHT
 			var color: Color = LEAF_COLORS[i % LEAF_COLORS.size()]
-			items.append([y, 2, _rand(s) * game_width, _rand(s + 2.0) * 10.0 + 8.0, _rand(s + 3.0) * TAU, 0.0, color])
+			order.append(_depth_key(y, items.size()))
+			items.append([y, 2, _rand(s) * width_, _rand(s + 2.0) * 10.0 + 8.0, _rand(s + 3.0) * TAU, 0.0, color])
 
-	# Painter's algorithm: things further down the screen are closer.
-	items.sort_custom(func(a, b): return a[0] < b[0])
-	for item in items:
+	order.sort()
+	for key in order:
+		var item: Array = items[key & INDEX_MASK]
 		match item[1]:
 			0:
 				_add_blade(verts, colors, item[2], item[0], item[3], item[4], item[5], item[6])
@@ -193,24 +304,29 @@ func _bake_decor() -> void:
 			2:
 				_add_leaf(verts, colors, Vector2(item[2], item[0]), item[3], item[4], item[6])
 
-	_mesh = null
 	if verts.is_empty():
-		return
+		return null
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_COLOR] = colors
-	_mesh = ArrayMesh.new()
-	_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return mesh
 
 
-func _add_triangle(verts: PackedVector2Array, colors: PackedColorArray, a: Vector2, b: Vector2, c: Vector2, ca: Color, cb: Color, cc: Color) -> void:
+## Sort key for depth [param y] (1/1024 px steps), ties broken by [param index].
+static func _depth_key(y: float, index: int) -> int:
+	return (int(y * 1024.0) << INDEX_BITS) | index
+
+
+static func _add_triangle(verts: PackedVector2Array, colors: PackedColorArray, a: Vector2, b: Vector2, c: Vector2, ca: Color, cb: Color, cc: Color) -> void:
 	verts.append_array([a, b, c])
 	colors.append_array([ca, cb, cc])
 
 
 ## A curved, pointed blade from (x, y) up to its tip, darker at the root.
-func _add_blade(verts: PackedVector2Array, colors: PackedColorArray, x: float, y: float, height: float, width: float, tilt: float, color: Color) -> void:
+static func _add_blade(verts: PackedVector2Array, colors: PackedColorArray, x: float, y: float, height: float, width: float, tilt: float, color: Color) -> void:
 	var root := color.darkened(0.3)
 	var tip := Vector2(x + tilt, y - height)
 	var mid_left := Vector2(x - width * 0.35 + tilt * 0.3, y - height * 0.5)
@@ -222,7 +338,7 @@ func _add_blade(verts: PackedVector2Array, colors: PackedColorArray, x: float, y
 	_add_triangle(verts, colors, mid_left, mid_right, tip, color, color, color.lightened(0.15))
 
 
-func _add_flower(verts: PackedVector2Array, colors: PackedColorArray, x: float, base_y: float, stalk: float, size: float, tilt: float, color: Color) -> void:
+static func _add_flower(verts: PackedVector2Array, colors: PackedColorArray, x: float, base_y: float, stalk: float, size: float, tilt: float, color: Color) -> void:
 	var head := Vector2(x + tilt, base_y - stalk)
 	var stem := Color8(6, 78, 59)
 	# Stalk as a thin quad.
@@ -236,7 +352,7 @@ func _add_flower(verts: PackedVector2Array, colors: PackedColorArray, x: float, 
 	_add_disc(verts, colors, head, size * 0.2, Color8(120, 53, 15), 8)
 
 
-func _add_leaf(verts: PackedVector2Array, colors: PackedColorArray, center: Vector2, size: float, rotation_: float, color: Color) -> void:
+static func _add_leaf(verts: PackedVector2Array, colors: PackedColorArray, center: Vector2, size: float, rotation_: float, color: Color) -> void:
 	var points := PackedVector2Array()
 	for i in 10:
 		var angle := TAU * i / 10.0
@@ -246,7 +362,7 @@ func _add_leaf(verts: PackedVector2Array, colors: PackedColorArray, center: Vect
 		_add_triangle(verts, colors, center, points[i], points[(i + 1) % points.size()], faded, faded, faded)
 
 
-func _add_disc(verts: PackedVector2Array, colors: PackedColorArray, center: Vector2, radius: float, color: Color, segments: int) -> void:
+static func _add_disc(verts: PackedVector2Array, colors: PackedColorArray, center: Vector2, radius: float, color: Color, segments: int) -> void:
 	for i in segments:
 		var a := TAU * i / segments
 		var b := TAU * (i + 1) / segments

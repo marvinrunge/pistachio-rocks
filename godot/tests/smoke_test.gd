@@ -14,6 +14,7 @@ extends SceneTree
 ## "SCRIPT ERROR". The local save file is backed up first and restored at the end.
 
 const ElementScript := preload("res://scripts/element.gd")
+const GroundScript := preload("res://scripts/ground.gd")
 
 const SAVE_PATH := "user://savegame.cfg"
 const MAX_ELEMENTS := 400
@@ -59,6 +60,7 @@ func _run() -> void:
 	await _check_menus()
 	await _check_unlocks()
 	_check_stat_math()
+	_check_baked_ahead()
 	await _check_hud()
 	await _check_leaderboard_offline()
 	for character in Characters.LIST:
@@ -196,6 +198,30 @@ func _check_stat_math() -> void:
 	var coconut := Characters.get_by_id("coconut")
 	_expect(Characters.shelled_size(coconut).is_equal_approx(Vector2(50, 60)), "the coconut is a bigger target")
 	_expect(not Skills.describe(Skills.get_by_id("shellFortification"), walnut).is_empty(), "skills describe their effect")
+
+
+## Month changes must not wait for work a TV stick needs long for: every
+## meadow a run can show and every sound are ready (baked and rendered on
+## worker threads since startup), and events that leave the grass alone keep
+## the season's meadow.
+func _check_baked_ahead() -> void:
+	_expect(GroundScript.meadow_look("spring", "storm") == GroundScript.meadow_look("spring", ""),
+		"a storm keeps the spring meadow")
+	_expect(GroundScript.meadow_look("summer", "meteorShower") == GroundScript.meadow_look("summer", ""),
+		"a meteor shower keeps the summer meadow")
+	_expect(GroundScript.meadow_look("summer", "thunderstorm") != GroundScript.meadow_look("summer", ""),
+		"a thunderstorm darkens the meadow")
+	var width: float = _game.ground_decor.game_width
+	var spring: ArrayMesh = GroundScript.meadow("spring", "", width)
+	_expect(spring != null and GroundScript.meadow("spring", "storm", width) == spring, "the storm reuses the spring mesh")
+	GroundScript._finish_bakes()
+	for scene in GroundScript.SCENES:
+		var look := GroundScript.meadow_look(scene[0], scene[1])
+		_expect(GroundScript._meadows.has(look), "the %s meadow is baked ahead" % look)
+	var sfx := root.get_node("Sfx")
+	for key in sfx.SOUNDS:
+		sfx._stream(key)
+	_expect(sfx._renders.is_empty() and sfx._cache.size() == sfx.SOUNDS.size(), "every sound is rendered")
 
 
 # --- HUD ---------------------------------------------------------------------
