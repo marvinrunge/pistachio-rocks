@@ -47,6 +47,18 @@
       "firebase.json",
       "**/.*"
     ],
+    "redirects": [
+      {
+        "source": "/apk",
+        "destination": "https://github.com/marvinrunge/pistachio-rocks/releases/latest/download/Pistachio-android.apk",
+        "type": 302
+      },
+      {
+        "source": "/download",
+        "destination": "/download/",
+        "type": 301
+      }
+    ],
     "headers": [
       {
         "source": "**",

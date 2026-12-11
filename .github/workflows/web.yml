@@ -63,6 +63,9 @@ jobs:
           cp godot/platform/web/og-image.png builds/web/
           # Retires the service worker of the old React version (see the file).
           cp godot/platform/web/sw.js builds/web/
+          # The downloads page, pistachio.rocks/download/, with the game's font.
+          mkdir -p builds/web/download
+          cp godot/platform/web/download/index.html godot/fonts/Fredoka.ttf godot/fonts/OFL.txt builds/web/download/
 
       - name: Check the export
         working-directory: builds/web
@@ -72,7 +75,8 @@ jobs:
           for file in index.html index.js index.wasm index.pck \
               index.audio.worklet.js index.audio.position.worklet.js \
               index.service.worker.js index.manifest.json index.offline.html \
-              index.icon.png index.apple-touch-icon.png index.png og-image.png sw.js; do
+              index.icon.png index.apple-touch-icon.png index.png og-image.png sw.js \
+              download/index.html download/Fredoka.ttf download/OFL.txt; do
             if [ ! -s "$file" ]; then
               echo "::error::builds/web/$file is missing or empty."
               status=1
@@ -123,7 +127,9 @@ jobs:
       - name: Check out the boot check script
         uses: actions/checkout@v6
         with:
-          sparse-checkout: godot/platform/web
+          sparse-checkout: |
+            godot/platform/web
+            .github/workflows
 
       - name: Download the Web build
         uses: actions/download-artifact@v4
@@ -137,6 +143,25 @@ jobs:
         run: |
           set -euo pipefail
           npm install --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/playwright" "playwright-core@$PLAYWRIGHT_VERSION"
+
+      - name: Check the download names
+        # The downloads page links to releases/latest/download/<name>: every
+        # name must be one that a release workflow attaches.
+        run: |
+          set -euo pipefail
+          status=0
+          for name in Pistachio-android.apk Pistachio-windows-x86_64.zip Pistachio-macos.zip \
+              Pistachio-linux-x86_64.tar.gz Pistachio-web.zip; do
+            if ! grep -qF "$name" godot/platform/web/download/index.html; then
+              echo "::error::The downloads page does not offer $name."
+              status=1
+            fi
+            if ! grep -lF "$name" .github/workflows/*.yml | grep -qv '^.github/workflows/web.yml$' && [ "$name" != Pistachio-web.zip ]; then
+              echo "::error::No release workflow attaches $name."
+              status=1
+            fi
+          done
+          exit "$status"
 
       - name: Boot the game
         # Serves the build, opens it in headless Chrome (WebGL 2 through
@@ -155,6 +180,9 @@ jobs:
           done
           NODE_PATH="$RUNNER_TEMP/playwright/node_modules" \
             node godot/platform/web/boot_check.cjs "http://127.0.0.1:8060/index.html?leaderboard=off" "$RUNNER_TEMP/boot-check"
+          # The downloads page, with a made-up release instead of GitHub's API.
+          NODE_PATH="$RUNNER_TEMP/playwright/node_modules" \
+            node godot/platform/web/download_check.cjs "http://127.0.0.1:8060/download/" "$RUNNER_TEMP/boot-check"
 
       - name: Upload the screenshots
         if: always()

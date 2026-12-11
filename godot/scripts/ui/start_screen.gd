@@ -9,6 +9,8 @@ const TALL_LAYOUT_HEIGHT := 680.0
 const LOGO_HEIGHT := 112.0
 const SHORT_LOGO_HEIGHT := 72.0
 const SHORT_BUTTON_WIDTH := 250.0
+## The downloads page: the app for phones, TVs and computers.
+const DOWNLOAD_URL := "https://pistachio.rocks/download/"
 
 @onready var _mute_button: Button = %MuteButton
 @onready var _fullscreen_button: Button = %FullscreenButton
@@ -29,6 +31,8 @@ func _ready() -> void:
 		Ui.toggle_fullscreen())
 	# Phones, tablets and TVs already run full screen.
 	_fullscreen_button.visible = not OS.has_feature("mobile") and not ScreenFit.tv
+	if offers_download():
+		_add_download_button()
 	_rotate_note = PanelContainer.new()
 	_rotate_note.theme_type_variation = &"HudPanel"
 	_rotate_note.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -38,6 +42,24 @@ func _ready() -> void:
 	column.add_child(_rotate_note)
 	column.move_child(_rotate_note, %VersionLabel.get_index())
 	_refresh_mute()
+
+
+## Whether the start screen links to the downloads page: in the browser,
+## except on iPhones and iPads, for which there is no app.
+static func offers_download() -> bool:
+	return OS.has_feature("web") and not OS.has_feature("web_ios")
+
+
+func _add_download_button() -> void:
+	var button := Button.new()
+	button.name = "DownloadButton"
+	button.text = "Get the app"
+	button.icon = Ui.icon("download")
+	button.add_theme_font_size_override("font_size", 16)
+	button.pressed.connect(func():
+		Sfx.play_ui_select()
+		OS.shell_open(DOWNLOAD_URL))
+	$Center/Column/Options.add_child(button)
 
 
 func show_rotate_note(show: bool) -> void:

@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Download Pistachio</title>
+<meta name="description" content="Download Pistachio for Android, Fire TV, Android TV, Windows, macOS and Linux, or play it in your browser.">
+<meta property="og:title" content="Download Pistachio">
+<meta property="og:description" content="A survival arcade game about a little nut. For Android, Fire TV, Android TV, Windows, macOS and Linux.">
+<meta property="og:image" content="https://pistachio.rocks/og-image.png">
+<link rel="icon" href="/index.icon.png">
+<!--
+  The downloads page of pistachio.rocks, copied to /download/ by
+  .github/workflows/web.yml. Every link points at the newest GitHub release
+  through releases/latest/download/<asset>, so it needs no update when a
+  version is released; the release workflows attach the assets under these
+  names. The script below only adds the version and the file sizes, and marks
+  downloads that the newest release does not have.
+-->
+<style>
+@font-face {
+  font-family: "Fredoka";
+  src: url("Fredoka.ttf") format("truetype");
+  font-weight: 300 700;
+  font-display: swap;
+}
+:root {
+  --sky-top: #4270ac;
+  --sky-bottom: #9ec5ea;
+  --panel: rgba(51, 64, 84, 0.96);
+  --panel-dark: #262f3f;
+  --edge: #171c29;
+  --text: #f4f6fb;
+  --muted: #c3cad8;
+  --lime: #a3e635;
+  --go: #66a30d;
+  --go-hover: #7abd1a;
+  --go-edge: #36540a;
+  --focus: #facc14;
+}
+* { box-sizing: border-box; }
+html { background: #3f8a3d; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  font-family: "Fredoka", "Trebuchet MS", system-ui, sans-serif;
+  color: var(--text);
+  background: linear-gradient(var(--sky-top), var(--sky-bottom));
+  line-height: 1.45;
+}
+main { flex: 1; width: 100%; max-width: 1100px; margin: 0 auto; padding: 32px 20px 40px; }
+a { color: var(--lime); }
+a:focus-visible, .button:focus-visible { outline: 4px solid var(--focus); outline-offset: 3px; }
+header { text-align: center; margin-bottom: 28px; }
+header img { width: 96px; height: 96px; border-radius: 20px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3); }
+h1 {
+  margin: 8px 0 0;
+  font-size: clamp(44px, 9vw, 84px);
+  font-weight: 700;
+  letter-spacing: 1px;
+  color: var(--lime);
+  -webkit-text-stroke: 6px #1d3a07;
+  paint-order: stroke fill;
+  text-shadow: 0 5px 0 rgba(0, 0, 0, 0.25);
+}
+.tagline { margin: 4px 0 18px; font-size: 20px; text-shadow: 0 2px 4px rgba(0, 0, 0, 0.35); }
+.release { margin: 12px 0 0; color: var(--text); font-size: 16px; min-height: 1.4em; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.4); }
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 10px 24px;
+  border-radius: 14px;
+  border: 3px solid var(--go-edge);
+  border-bottom-width: 6px;
+  background: var(--go);
+  color: #fff;
+  font: inherit;
+  font-size: 20px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.button:hover { background: var(--go-hover); }
+.button.secondary { background: var(--panel); border-color: var(--edge); font-size: 18px; }
+.button.secondary:hover { background: #45546d; }
+.button[aria-disabled="true"] { background: #4b5566; border-color: var(--edge); color: var(--muted); }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 20px 22px 22px;
+  border-radius: 18px;
+  background: var(--panel);
+  border: 3px solid var(--edge);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25);
+}
+.card.yours { border-color: var(--focus); }
+.card h2 { margin: 0; font-size: 26px; }
+.card .for { margin: 0; color: var(--muted); }
+.card ol, .card ul { margin: 0; padding-left: 22px; }
+.card li { margin: 4px 0; }
+.card .fine { margin: 0; color: var(--muted); font-size: 15px; }
+.card .actions { margin-top: auto; padding-top: 6px; display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.size { color: var(--muted); font-size: 15px; }
+.badge {
+  position: absolute;
+  top: -14px;
+  right: 18px;
+  padding: 2px 12px;
+  border-radius: 999px;
+  background: var(--focus);
+  color: #1d1d1d;
+  font-size: 15px;
+  font-weight: 600;
+}
+code, kbd {
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: var(--panel-dark);
+  font-family: inherit;
+  font-weight: 600;
+  color: #fff;
+  white-space: nowrap;
+}
+.stores { display: none; gap: 10px; flex-wrap: wrap; }
+.stores.shown { display: flex; }
+.more {
+  margin-top: 26px;
+  padding: 18px 22px;
+  border-radius: 18px;
+  background: rgba(23, 28, 41, 0.78);
+}
+.more h2 { margin: 0 0 6px; font-size: 22px; }
+.more p { margin: 6px 0; }
+footer {
+  padding: 28px 20px 22px;
+  text-align: center;
+  font-size: 14px;
+  color: #f4f6fb;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+  /* The lawn the game's nut stands on. */
+  background: linear-gradient(#6cb85f, #3f8a3d);
+  border-top: 6px solid #4f9a46;
+}
+footer a { color: #fff; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <img src="/index.icon.png" alt="" width="96" height="96">
+    <h1>PISTACHIO</h1>
+    <p class="tagline">Survive the seasons. Smash the rocks. Stay shelled.</p>
+    <a class="button" href="/">&#9654; Play in your browser</a>
+    <p class="release" id="release">&nbsp;</p>
+  </header>
+
+  <section class="grid" aria-label="Downloads">
+    <article class="card" id="android" data-asset="Pistachio-android.apk">
+      <h2>Android</h2>
+      <p class="for">Phones and tablets with Android 7 or later.</p>
+      <ol>
+        <li>Download the APK and open it.</li>
+        <li>If Android asks, allow your browser to install apps.</li>
+        <li>Tap <strong>Install</strong>, then open Pistachio.</li>
+      </ol>
+      <div class="stores" id="android-stores"></div>
+      <div class="actions">
+        <a class="button" href="/apk">Download APK</a>
+        <span class="size"></span>
+      </div>
+    </article>
+
+    <article class="card" id="tv" data-asset="Pistachio-android.apk">
+      <h2>Fire TV &amp; Android TV</h2>
+      <p class="for">Fire TV sticks with Fire OS, Android TV and Google TV. Played with the remote or a gamepad.</p>
+      <ol>
+        <li>Install the free app <strong>Downloader</strong> (by AFTVnews) from the Amazon Appstore or Google Play.</li>
+        <li>Fire TV: allow it in <em>Settings &rsaquo; My Fire TV &rsaquo; Developer options &rsaquo; Install unknown apps</em>. No Developer options? Open <em>About</em> and click your device name seven times.</li>
+        <li>In Downloader, enter <code>pistachio.rocks/apk</code> and install.</li>
+      </ol>
+      <p class="fine">Remote: <kbd>&larr;</kbd> <kbd>&rarr;</kbd> move, <kbd>&uarr;</kbd> or <kbd>Select</kbd> jumps, <kbd>Back</kbd> or <kbd>Menu</kbd> pauses. The newest Fire TV sticks with Vega OS cannot install Android apps.</p>
+      <div class="stores" id="tv-stores"></div>
+      <div class="actions">
+        <a class="button secondary" href="/apk">APK for sideloading</a>
+        <span class="size"></span>
+      </div>
+    </article>
+
+    <article class="card" id="windows" data-asset="Pistachio-windows-x86_64.zip">
+      <h2>Windows</h2>
+      <p class="for">Windows 10 and 11, 64-bit.</p>
+      <ol>
+        <li>Download and unzip the archive.</li>
+        <li>Start <strong>Pistachio.exe</strong>. Nothing to install.</li>
+      </ol>
+      <p class="fine">The game is not code-signed: if SmartScreen warns, choose <em>More info</em> and then <em>Run anyway</em>.</p>
+      <div class="actions">
+        <a class="button" href="https://github.com/marvinrunge/pistachio-rocks/releases/latest/download/Pistachio-windows-x86_64.zip">Download for Windows</a>
+        <span class="size"></span>
+      </div>
+    </article>
+
+    <article class="card" id="macos" data-asset="Pistachio-macos.zip">
+      <h2>macOS</h2>
+      <p class="for">macOS 10.13 or later, Apple silicon and Intel.</p>
+      <ol>
+        <li>Download and unzip, then move <strong>Pistachio</strong> to Applications.</li>
+        <li>The app is not notarized by Apple: Control-click it, choose <em>Open</em> and confirm.</li>
+      </ol>
+      <p class="fine">On macOS 15 and later, open it once, then choose <em>Open Anyway</em> in System Settings &rsaquo; Privacy &amp; Security.</p>
+      <div class="actions">
+        <a class="button" href="https://github.com/marvinrunge/pistachio-rocks/releases/latest/download/Pistachio-macos.zip">Download for macOS</a>
+        <span class="size"></span>
+      </div>
+    </article>
+
+    <article class="card" id="linux" data-asset="Pistachio-linux-x86_64.tar.gz">
+      <h2>Linux</h2>
+      <p class="for">64-bit x86 with OpenGL 3.3.</p>
+      <ol>
+        <li>Download and extract the archive.</li>
+        <li>Run <code>./Pistachio.x86_64</code>, or double-click it.</li>
+      </ol>
+      <div class="actions">
+        <a class="button" href="https://github.com/marvinrunge/pistachio-rocks/releases/latest/download/Pistachio-linux-x86_64.tar.gz">Download for Linux</a>
+        <span class="size"></span>
+      </div>
+    </article>
+
+    <article class="card" id="ios">
+      <h2>iPhone &amp; iPad</h2>
+      <p class="for">No App Store version yet.</p>
+      <p>Play in Safari instead: open <a href="/">pistachio.rocks</a>, tap <em>Share</em> and <em>Add to Home Screen</em> to keep it like an app.</p>
+      <div class="actions">
+        <a class="button secondary" href="/">Play in the browser</a>
+      </div>
+    </article>
+  </section>
+
+  <section class="more">
+    <h2>More</h2>
+    <p><a href="https://github.com/marvinrunge/pistachio-rocks/releases/latest/download/Pistachio-web.zip">Web build</a> to host yourself (any static web server), <a href="https://github.com/marvinrunge/pistachio-rocks/releases/latest">all files of the newest release</a>, <a href="https://github.com/marvinrunge/pistachio-rocks/releases">older versions</a> and the <a href="https://github.com/marvinrunge/pistachio-rocks">source code</a>.</p>
+    <p>High scores and unlocked nuts are saved on each device separately.</p>
+  </section>
+</main>
+<footer>Made with Godot Engine. Font: Fredoka (<a href="OFL.txt">SIL Open Font License</a>).</footer>
+
+<script>
+(() => {
+  "use strict";
+  const REPOSITORY = "marvinrunge/pistachio-rocks";
+  // Store pages, once the app is published there; empty ones are not shown.
+  const STORES = {
+    android: [{ name: "Google Play", url: "" }],
+    tv: [{ name: "Amazon Appstore", url: "" }, { name: "Google Play", url: "" }],
+  };
+
+  for (const [card, stores] of Object.entries(STORES)) {
+    const box = document.getElementById(card + "-stores");
+    for (const store of stores.filter((s) => s.url)) {
+      const link = document.createElement("a");
+      link.className = "button";
+      link.href = store.url;
+      link.textContent = "Get it on " + store.name;
+      box.append(link);
+      box.classList.add("shown");
+    }
+  }
+
+  // The download for this device first, marked.
+  const agent = navigator.userAgent;
+  let yours = null;
+  if (/\bAFT[A-Z0-9]|Android TV|GoogleTV|BRAVIA|SMART-TV|AppleTV/i.test(agent)) yours = /AppleTV/.test(agent) ? null : "tv";
+  else if (/Android/i.test(agent)) yours = "android";
+  else if (/iPhone|iPad|iPod/.test(agent) || (/Macintosh/.test(agent) && navigator.maxTouchPoints > 1)) yours = "ios";
+  else if (/Windows/.test(agent)) yours = "windows";
+  else if (/Macintosh|Mac OS X/.test(agent)) yours = "macos";
+  else if (/Linux|X11/.test(agent)) yours = "linux";
+  if (yours) {
+    const card = document.getElementById(yours);
+    card.classList.add("yours");
+    const badge = document.createElement("span");
+    badge.className = "badge";
+    badge.textContent = "For this device";
+    card.prepend(badge);
+    card.parentElement.prepend(card);
+  }
+
+  const megabytes = (bytes) => (bytes / 1048576).toFixed(bytes < 10485760 ? 1 : 0) + " MB";
+
+  // Version, date and sizes from the newest release. Without an answer (no
+  // network, GitHub's rate limit) the links simply stay as they are.
+  fetch("https://api.github.com/repos/" + REPOSITORY + "/releases/latest", {
+    headers: { Accept: "application/vnd.github+json" },
+  })
+    .then((response) => {
+      if (response.status === 404) return null;
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      return response.json();
+    })
+    .then((release) => {
+      const line = document.getElementById("release");
+      const assets = new Map(((release && release.assets) || []).map((asset) => [asset.name, asset]));
+      if (release) {
+        const date = new Date(release.published_at).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" });
+        line.textContent = "Version " + release.tag_name.replace(/^v/, "") + " · " + date;
+      } else {
+        line.textContent = "The first downloadable version is on its way. Until then, play in your browser.";
+      }
+      for (const card of document.querySelectorAll("[data-asset]")) {
+        const asset = assets.get(card.dataset.asset);
+        const button = card.querySelector(".actions .button");
+        if (asset) {
+          card.querySelector(".size").textContent = megabytes(asset.size);
+        } else {
+          button.setAttribute("aria-disabled", "true");
+          button.removeAttribute("href");
+          button.textContent = "Coming soon";
+        }
+      }
+    })
+    .catch(() => {});
+})();
+</script>
+</body>
+</html>

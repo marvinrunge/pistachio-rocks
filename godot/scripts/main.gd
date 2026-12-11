@@ -35,6 +35,8 @@ Gamepad: left stick or D-pad to move, bottom face button or [b]Up[/b] to jump, [
 
 const ABOUT_TEXT := """[b]Pistachio[/b] — a small arcade game about a nut that has to survive a year of falling rocks, storms, heat waves and blizzards. Made with Godot 4.
 
+Get the game for Android phones and tablets, Fire TV, Android TV, Windows, macOS and Linux at [b]pistachio.rocks/download[/b], or play it in the browser at pistachio.rocks.
+
 Scores are saved on your device. If you allow it on the game-over screen, your run (name, nut, score and run stats) is also posted to the world leaderboard. New nuts are unlocked by playing: each one has its own challenge, shown on its card.
 
 The nut artwork is hand-drawn as SVG. The UI font is Fredoka (SIL Open Font License)."""
