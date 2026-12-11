@@ -7,10 +7,7 @@ const INSTRUCTIONS_TEXT := """[b][color=#a3e635]Goal[/color][/b]
 Survive as many months as you can. Falling rocks crack your shell; smash them while you still wear it to build your score.
 
 [b][color=#a3e635]Controls[/color][/b]
-Keyboard: [b]A / D[/b] or the [b]arrow keys[/b] to move, [b]Space, W[/b] or [b]Up[/b] to jump.
-Touch: hold the left or right half of the screen to walk, swipe up to jump.
-Gamepad: left stick or D-pad to move, bottom face button to jump.
-[b]Esc / P / Start[/b] pauses, [b]M[/b] mutes, [b]F / F11[/b] toggles full screen.
+%s
 
 [b][color=#a3e635]Shell and seed[/color][/b]
 Your shell takes the damage. When it breaks, the bare seed is left and the next rock is fatal. Water drops heal and can regrow a broken shell; snow heals too but slows you down for a moment.
@@ -23,6 +20,15 @@ Every nut has its own base values for shell, speed and water healing, plus perks
 
 [b][color=#a3e635]Achievements[/color][/b]
 Rain Dancer spawns a healing fountain, Rock Breaker charges a Seismic Slam for your next landing and Escape The Reaper grows an extra shell layer."""
+
+const CONTROLS_TEXT := """Keyboard: [b]A / D[/b] or the [b]arrow keys[/b] to move, [b]Space, W, Up[/b] or [b]Enter[/b] to jump.
+Touch: hold the left or right half of the screen to walk, swipe up to jump.
+Gamepad: left stick or D-pad to move, bottom face button or [b]Up[/b] to jump.
+[b]Esc / P / Start[/b] pauses, [b]M[/b] mutes, [b]F / F11[/b] toggles full screen."""
+
+const TV_CONTROLS_TEXT := """Remote: [b]Left / Right[/b] to move, [b]Up[/b] or the [b]Select[/b] button to jump. Tap Up, then steer in the air.
+[b]Back, Menu[/b] or [b]Play[/b] pauses; [b]Back[/b] also leaves every menu.
+Gamepad: left stick or D-pad to move, bottom face button or [b]Up[/b] to jump, [b]Start[/b] pauses."""
 
 const ABOUT_TEXT := """[b]Pistachio[/b] — a small arcade game about a nut that has to survive a year of falling rocks, storms, heat waves and blizzards. Made with Godot 4.
 
@@ -44,6 +50,9 @@ The nut artwork is hand-drawn as SVG. The UI font is Fredoka (SIL Open Font Lice
 var _rotate_hint: RotateHint
 
 var _screen := Screen.START
+## When Back was last handled: Android sends one press of the remote's Back
+## button both as a key and as a go-back request.
+var _last_back_msec := -1000
 var _last_rank := 0
 var _last_stats: Dictionary = {}
 
@@ -79,6 +88,8 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
 		if _screen == Screen.PLAYING:
 			_pause()
+	elif what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		_go_back()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -87,7 +98,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_start_screen.refresh(SaveData.get_selected_character())
 	elif event.is_action_pressed("toggle_fullscreen"):
 		Ui.toggle_fullscreen()
-	elif event.is_action_pressed("pause"):
+	elif event.is_action_pressed("pause") or _is_tv_media_key(event):
 		match _screen:
 			Screen.PLAYING:
 				_pause()
@@ -98,9 +109,48 @@ func _unhandled_input(event: InputEvent) -> void:
 				_show_start()
 			_:
 				return
+	elif event.is_action_pressed("back"):
+		_go_back()
+	elif event is InputEventJoypadButton and event.is_action_pressed("ui_cancel") and _screen != Screen.PLAYING:
+		# The gamepad's B button leaves menus, as on a TV; it never pauses a run.
+		_go_back()
 	else:
 		return
 	get_viewport().set_input_as_handled()
+
+
+## Play/Pause, Rewind and Fast Forward on a Fire TV remote: Godot does not name
+## these keys on Android, so they arrive as unknown keys. On a TV they pause.
+static func _is_tv_media_key(event: InputEvent) -> bool:
+	return ScreenFit.tv and event is InputEventKey and event.pressed and not event.echo \
+		and event.physical_keycode == KEY_UNKNOWN and event.unicode == 0
+
+
+## The Back button of a remote, a phone or a gamepad: pauses a run, resumes a
+## paused one, leaves menus and, on the start screen of an Android app, quits.
+func _go_back() -> void:
+	var now := Time.get_ticks_msec()
+	if now - _last_back_msec < 300:
+		return
+	_last_back_msec = now
+	match _screen:
+		Screen.PLAYING:
+			_pause()
+		Screen.PAUSED:
+			_resume()
+		Screen.CHARACTER_SELECT, Screen.INFO, Screen.HIGH_SCORES:
+			Sfx.play_ui_select()
+			_show_start()
+		Screen.NAME_ENTRY:
+			_name_entry_screen.submit()
+		Screen.START:
+			if OS.has_feature("android"):
+				get_tree().quit()
+
+
+## The How To Play text; a TV lists the remote instead of keyboard and touch.
+static func instructions_text(tv: bool) -> String:
+	return INSTRUCTIONS_TEXT % (TV_CONTROLS_TEXT if tv else CONTROLS_TEXT)
 
 
 func _set_screen(screen: Screen) -> void:
@@ -133,13 +183,13 @@ func _fit_screens() -> void:
 	var scale := ScreenFit.ui_scale
 	if shown:
 		for attempt in 2:
-			var room := ScreenFit.world_size / scale
+			var room := ScreenFit.safe_size() / scale
 			if shown.has_method("fit"):
 				shown.fit(room)
 			scale = ScreenFit.fit_scale(_content_size(shown))
 	ScreenFit.apply(_screens, scale)
 	if shown and shown.has_method("fit"):
-		shown.fit(ScreenFit.world_size / scale)
+		shown.fit(ScreenFit.safe_size() / scale)
 
 
 ## The room the content of [param screen] needs, in UI pixels.

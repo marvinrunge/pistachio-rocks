@@ -18,6 +18,7 @@ config/icon="res://icon.svg"
 boot_splash/bg_color=Color(0.25882354, 0.4392157, 0.6745098, 1)
 boot_splash/stretch_mode=1
 boot_splash/image="res://theme/splash.png"
+config/quit_on_go_back=false
 
 [autoload]
 
@@ -48,44 +49,68 @@ texture={
 
 move_left={
 "deadzone": 0.25,
-"events": [Object(InputEventKey,"physical_keycode":65)
-, Object(InputEventKey,"physical_keycode":4194319)
-, Object(InputEventJoypadButton,"button_index":13)
-, Object(InputEventJoypadMotion,"axis":0,"axis_value":-1.0)
+"events": [Object(InputEventKey,"device":-1,"physical_keycode":65)
+, Object(InputEventKey,"device":-1,"physical_keycode":4194319)
+, Object(InputEventJoypadButton,"device":-1,"button_index":13)
+, Object(InputEventJoypadMotion,"device":-1,"axis":0,"axis_value":-1.0)
 ]
 }
 move_right={
 "deadzone": 0.25,
-"events": [Object(InputEventKey,"physical_keycode":68)
-, Object(InputEventKey,"physical_keycode":4194321)
-, Object(InputEventJoypadButton,"button_index":14)
-, Object(InputEventJoypadMotion,"axis":0,"axis_value":1.0)
+"events": [Object(InputEventKey,"device":-1,"physical_keycode":68)
+, Object(InputEventKey,"device":-1,"physical_keycode":4194321)
+, Object(InputEventJoypadButton,"device":-1,"button_index":14)
+, Object(InputEventJoypadMotion,"device":-1,"axis":0,"axis_value":1.0)
 ]
 }
 jump={
 "deadzone": 0.5,
-"events": [Object(InputEventKey,"physical_keycode":87)
-, Object(InputEventKey,"physical_keycode":4194320)
-, Object(InputEventKey,"physical_keycode":32)
-, Object(InputEventJoypadButton,"button_index":0)
+"events": [Object(InputEventKey,"device":-1,"physical_keycode":87)
+, Object(InputEventKey,"device":-1,"physical_keycode":4194320)
+, Object(InputEventKey,"device":-1,"physical_keycode":32)
+, Object(InputEventKey,"device":-1,"physical_keycode":4194309)
+, Object(InputEventJoypadButton,"device":-1,"button_index":0)
+, Object(InputEventJoypadButton,"device":-1,"button_index":11)
 ]
 }
 toggle_mute={
 "deadzone": 0.5,
-"events": [Object(InputEventKey,"physical_keycode":77)
+"events": [Object(InputEventKey,"device":-1,"physical_keycode":77)
 ]
 }
 pause={
 "deadzone": 0.5,
-"events": [Object(InputEventKey,"physical_keycode":4194305)
-, Object(InputEventKey,"physical_keycode":80)
-, Object(InputEventJoypadButton,"button_index":6)
+"events": [Object(InputEventKey,"device":-1,"physical_keycode":4194305)
+, Object(InputEventKey,"device":-1,"physical_keycode":80)
+, Object(InputEventKey,"device":-1,"physical_keycode":4194370)
+, Object(InputEventKey,"device":-1,"physical_keycode":4194388)
+, Object(InputEventJoypadButton,"device":-1,"button_index":6)
+]
+}
+back={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"device":-1,"physical_keycode":4194376)
+, Object(InputEventJoypadButton,"device":-1,"button_index":4)
 ]
 }
 toggle_fullscreen={
 "deadzone": 0.5,
-"events": [Object(InputEventKey,"physical_keycode":4194342)
-, Object(InputEventKey,"physical_keycode":70)
+"events": [Object(InputEventKey,"device":-1,"physical_keycode":4194342)
+, Object(InputEventKey,"device":-1,"physical_keycode":70)
+]
+}
+ui_accept={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"device":-1,"keycode":4194309)
+, Object(InputEventKey,"device":-1,"keycode":4194310)
+, Object(InputEventKey,"device":-1,"keycode":32)
+, Object(InputEventJoypadButton,"device":-1,"button_index":0)
+]
+}
+ui_cancel={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"device":-1,"keycode":4194305)
+, Object(InputEventJoypadButton,"device":-1,"button_index":1)
 ]
 }
 

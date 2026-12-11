@@ -67,6 +67,9 @@ var _wide_widths: Array[float] = []
 var _laying_out := false
 ## Width warnings and toasts may take, in HUD pixels.
 var _text_room := 780.0
+## Top and bottom offsets of the warning and the toasts from the scene.
+var _warning_offsets := Vector2.ZERO
+var _toasts_offsets := Vector2.ZERO
 
 
 func _ready() -> void:
@@ -82,6 +85,8 @@ func _ready() -> void:
 		_chips[chip[0]] = widget
 	_wide_widths = [_health_bar.custom_minimum_size.x, _status.custom_minimum_size.x,
 		_score_panel.custom_minimum_size.x]
+	_warning_offsets = Vector2(_warning.offset_top, _warning.offset_bottom)
+	_toasts_offsets = Vector2(_toasts.offset_top, _toasts.offset_bottom)
 	_fit.changed.connect(_layout)
 	_bar.minimum_size_changed.connect(_on_bar_resized)
 	_layout()
@@ -129,10 +134,13 @@ func _layout() -> void:
 	_laying_out = true
 	var world: Vector2 = _fit.world_size
 	var wanted: float = _fit.ui_scale
+	var inset: Vector2 = _fit.safe_inset
+	# A remote has no use for a button to tap.
+	_pause.visible = not _fit.tv
 	# Dock below the ground line when the lawn there holds the whole HUD.
 	_arrange(Layout.DOCK)
 	var dock_scale := _width_fit(wanted, world)
-	var dock_height := (_bar.get_combined_minimum_size().y + MARGIN) * dock_scale
+	var dock_height := (_bar.get_combined_minimum_size().y + MARGIN) * dock_scale + inset.y
 	if world.y - DOCK_TOP >= dock_height:
 		_apply(Layout.DOCK, dock_scale, world)
 	else:
@@ -140,7 +148,7 @@ func _layout() -> void:
 		_arrange(Layout.CLASSIC)
 		var scale := _width_fit(wanted, world)
 		var lawn := world.y - Consts.GROUND_Y
-		if lawn >= (AchievementBadge.SIZE + MARGIN * 2.0) * scale:
+		if lawn >= (AchievementBadge.SIZE + MARGIN * 2.0) * scale + inset.y:
 			_apply(Layout.CLASSIC, scale, world)
 		else:
 			_arrange(Layout.COMPACT)
@@ -178,10 +186,12 @@ func _move(node: Control, parent: Node, index: int) -> void:
 	parent.move_child(node, index)
 
 
-## The wanted scale, or less if the bar would not fit across the screen.
+## The wanted scale, or less if the bar would not fit across the screen
+## (within the TV safe area).
 func _width_fit(wanted: float, world: Vector2) -> float:
 	var need := _bar.get_combined_minimum_size().x + MARGIN * 2.0
-	return clampf(minf(wanted, world.x / need), _fit.MIN_UI_SCALE, maxf(wanted, _fit.MIN_UI_SCALE))
+	var free: float = world.x - _fit.safe_inset.x * 2.0
+	return clampf(minf(wanted, free / need), _fit.MIN_UI_SCALE, maxf(wanted, _fit.MIN_UI_SCALE))
 
 
 func _apply(kind: Layout, scale: float, world: Vector2) -> void:
@@ -189,15 +199,23 @@ func _apply(kind: Layout, scale: float, world: Vector2) -> void:
 	_scale = scale
 	_fit.apply(self, scale)
 	var room := world / scale
-	var top := MARGIN
+	# On a TV everything keeps clear of the screen edges as well.
+	var edge: Vector2 = Vector2.ONE * MARGIN + _fit.safe_inset / scale
+	var top: float = edge.y
 	if kind == Layout.DOCK:
 		top = DOCK_TOP / scale
-	_bar.position = Vector2(MARGIN, top)
-	_bar.size = Vector2(room.x - MARGIN * 2.0, 0.0)
+	_bar.position = Vector2(edge.x, top)
+	_bar.size = Vector2(room.x - edge.x * 2.0, 0.0)
 	if kind == Layout.CLASSIC:
-		_badges.position = Vector2(MARGIN, room.y - MARGIN - AchievementBadge.SIZE)
+		_badges.position = Vector2(edge.x, room.y - edge.y - AchievementBadge.SIZE)
+	# They sit below a bar at the top, which a TV moves down.
+	var shift := top - MARGIN if kind != Layout.DOCK else 0.0
+	_warning.offset_top = _warning_offsets.x + shift
+	_warning.offset_bottom = _warning_offsets.y + shift
+	_toasts.offset_top = _toasts_offsets.x + shift
+	_toasts.offset_bottom = _toasts_offsets.y + shift
 	# Warnings and toasts stay within a narrow field.
-	_text_room = room.x - MARGIN * 2.0
+	_text_room = room.x - edge.x * 2.0
 	for pair in [[_warning, 200.0], [_toasts, 300.0]]:
 		var half := minf(pair[1], _text_room * 0.5)
 		pair[0].offset_left = -half
@@ -211,7 +229,7 @@ func _on_bar_resized() -> void:
 	if _laying_out:
 		return
 	# A longer score or more status chips: lay out again if the bar overflows.
-	if (_bar.get_combined_minimum_size().x + MARGIN * 2.0) * _scale > _fit.world_size.x + 0.5:
+	if (_bar.get_combined_minimum_size().x + MARGIN * 2.0) * _scale > _fit.world_size.x - _fit.safe_inset.x * 2.0 + 0.5:
 		_layout.call_deferred()
 	elif _layout_kind == Layout.DOCK:
 		layout_changed.emit()

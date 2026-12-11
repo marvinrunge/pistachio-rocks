@@ -13,11 +13,11 @@ var _unlock_banner: Control
 
 
 func _ready() -> void:
-	%SubmitButton.pressed.connect(_submit)
+	%SubmitButton.pressed.connect(submit)
 	%PostOnline.toggled.connect(func(on: bool):
 		Sfx.play_ui_select()
 		SaveData.set_post_online(on))
-	_name_edit.text_submitted.connect(func(_text): _submit())
+	_name_edit.text_submitted.connect(func(_text): submit())
 
 
 ## `unlocked` lists the nuts this run unlocked; they are celebrated in a banner.
@@ -43,8 +43,10 @@ func present(stats: Dictionary, unlocked: Array[String] = []) -> void:
 	%PostOnline.visible = Leaderboard.is_enabled()
 	%PostOnline.set_pressed_no_signal(SaveData.get_post_online())
 	# Deferred: the screen only becomes visible after this call returns, and a
-	# hidden control cannot take focus.
-	_name_edit.grab_focus.call_deferred()
+	# hidden control cannot take focus. On a TV the button comes first: the
+	# name field would open the on-screen keyboard right away.
+	var first: Control = %SubmitButton if ScreenFit.tv else _name_edit
+	first.grab_focus.call_deferred()
 
 
 func _build_unlock_banner(ids: Array[String]) -> Control:
@@ -80,7 +82,8 @@ func _build_unlock_banner(ids: Array[String]) -> Control:
 	return panel
 
 
-func _submit() -> void:
+## Saves the run under the name typed (also what Back does on this screen).
+func submit() -> void:
 	var player_name := _name_edit.text.strip_edges()
 	if player_name.is_empty():
 		player_name = "Anonymous Nut"

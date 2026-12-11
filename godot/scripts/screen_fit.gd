@@ -16,6 +16,9 @@ extends Node
 ## [member ui_scale], so that one UI pixel is about [constant UI_TARGET_DP]
 ## density-independent pixels. Each layer uses as much of that as fits
 ## ([method fit_scale]).
+##
+## On a television ([member tv]) the UI also keeps clear of the screen edges,
+## which some sets cut off (overscan).
 
 signal changed
 
@@ -42,6 +45,9 @@ const MAX_UI_SCALE := 1.6
 const MIN_UI_SCALE := 0.6
 ## Room kept free around a fitted layer's content.
 const FIT_MARGIN := 12.0
+## Share of a TV screen kept clear of the UI on each side, as Android TV and
+## Fire TV recommend: the picture's edges may be cut off (overscan).
+const TV_SAFE_SHARE := 0.05
 
 ## Density-independent pixels per screen pixel; tests set it, 0 asks the screen.
 var dp_override := 0.0
@@ -50,13 +56,40 @@ var world_size := Vector2(Consts.GAME_WIDTH, Consts.GAME_HEIGHT)
 ## How much bigger than a world pixel the UI may be drawn.
 var ui_scale := 1.0
 var small_screen := false
+## True on a television (Android TV, Google TV, Fire TV): played with a remote
+## or a gamepad, no touch screen. Start the game with `-- --tv` to try it
+## elsewhere; tests set it and call [method refresh].
+var tv := false
+## World pixels along each screen edge that the UI keeps clear of (TVs only).
+var safe_inset := Vector2.ZERO
 
 var _refreshing := false
 
 
 func _ready() -> void:
+	tv = tv or detect_tv()
 	get_tree().root.size_changed.connect(refresh)
 	refresh()
+
+
+## Asks Android whether it runs on a TV: Android TV and Google TV have the
+## leanback feature, Fire TV its own. Every Android device reports a touch
+## screen to Godot, so that cannot tell.
+static func detect_tv() -> bool:
+	if "--tv" in OS.get_cmdline_user_args():
+		return true
+	if not OS.has_feature("android") or not Engine.has_singleton("AndroidRuntime"):
+		return false
+	var activity = Engine.get_singleton("AndroidRuntime").getActivity()
+	if activity == null:
+		return false
+	var packages = activity.getPackageManager()
+	if packages == null:
+		return false
+	for feature in ["android.software.leanback", "amazon.hardware.fire_tv"]:
+		if packages.hasSystemFeature(feature):
+			return true
+	return false
 
 
 ## Density-independent pixels per physical pixel of the screen.
@@ -114,6 +147,7 @@ func refresh() -> void:
 			window.content_scale_size = base
 		world_size = window.get_visible_rect().size
 		ui_scale = ui_scale_for(pixels, dp)
+		safe_inset = world_size * TV_SAFE_SHARE if tv else Vector2.ZERO
 	_refreshing = false
 	changed.emit()
 
@@ -122,10 +156,16 @@ func refresh() -> void:
 ## [member ui_scale], as far as it fits [param room] world pixels.
 func fit_scale(content: Vector2, room: Vector2 = Vector2.ZERO) -> float:
 	if room == Vector2.ZERO:
-		room = world_size
+		room = safe_size()
 	var free := room - Vector2.ONE * FIT_MARGIN * 2.0
 	var fit := minf(free.x / maxf(content.x, 1.0), free.y / maxf(content.y, 1.0))
 	return clampf(minf(ui_scale, fit), MIN_UI_SCALE, maxf(ui_scale, MIN_UI_SCALE))
+
+
+## The part of the world the UI may use: all of it, or on a TV all but the
+## edges ([member safe_inset]).
+func safe_size() -> Vector2:
+	return world_size - safe_inset * 2.0
 
 
 ## Draws [param layer] at [param scale] and sizes its full-screen controls to
