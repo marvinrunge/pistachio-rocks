@@ -239,7 +239,8 @@ godot --headless --path . -s res://tests/fairness_test.gd
 ```
 
 The smoke test loads the real main scene and walks every menu. It checks the
-unlock rules, the save migration and the stat maths. It then lets a simple bot
+unlock rules, the save migration, the stat maths and that a charged Seismic Slam
+goes off on landing. It then lets a simple bot
 play a run with each nut and plays through a year and a half of game time, so
 that every season and weather event runs at least once. Invariants are
 checked on every frame, and the process exits with a non-zero code if one fails.

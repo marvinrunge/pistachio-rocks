@@ -7,6 +7,8 @@ extends Node2D
 const SHELL_MAX_OPEN_ANGLE := 20.0
 const SHELL_REFORM_DURATION := 0.5
 const SHELL_DEBRIS_LIFESPAN := 1.5
+## How close to the ground line counts as standing on it.
+const GROUND_TOLERANCE := 0.001
 
 var character: Dictionary = Characters.get_by_id(Characters.DEFAULT_ID)
 var velocity := Vector2.ZERO
@@ -63,7 +65,7 @@ func center() -> Vector2:
 
 
 func is_on_ground() -> bool:
-	return position.y >= _ground_top() - 0.001
+	return position.y >= _ground_top() - GROUND_TOLERANCE
 
 
 func reset(character_id: String, start_x: float, start_health: float, start_max_health: float) -> void:
@@ -131,8 +133,10 @@ func update_physics(
 	velocity.y += Consts.GRAVITY * delta
 	position.y += velocity.y * delta
 
+	# The fixed 60 Hz steps bring a jump back down to exactly the ground line,
+	# so reaching it counts as landing, not only passing it.
 	var landed := false
-	if position.y > _ground_top():
+	if position.y >= _ground_top() - GROUND_TOLERANCE:
 		landed = not grounded
 		position.y = _ground_top()
 		velocity.y = 0.0

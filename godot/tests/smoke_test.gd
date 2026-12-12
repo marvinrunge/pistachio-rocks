@@ -62,6 +62,7 @@ func _run() -> void:
 	_check_stat_math()
 	_check_baked_ahead()
 	await _check_hud()
+	await _check_seismic_slam()
 	await _check_leaderboard_offline()
 	for character in Characters.LIST:
 		await _play_character(character["id"])
@@ -198,6 +199,34 @@ func _check_stat_math() -> void:
 	var coconut := Characters.get_by_id("coconut")
 	_expect(Characters.shelled_size(coconut).is_equal_approx(Vector2(50, 60)), "the coconut is a bigger target")
 	_expect(not Skills.describe(Skills.get_by_id("shellFortification"), walnut).is_empty(), "skills describe their effect")
+
+
+## A charged Seismic Slam goes off on the next landing, whether the jump was
+## tapped or held. The fixed 60 Hz steps bring a jump back down to exactly the
+## ground line, which once did not count as landing.
+func _check_seismic_slam() -> void:
+	_main._show_start()
+	_main._start_run()
+	for i in 5:
+		await physics_frame
+	for mode in ["tapped", "held"]:
+		_game.player.seismic_slam_ready = true
+		_game._shake_timer = 0.0
+		Input.action_press("jump")
+		var fired := false
+		for i in 120:
+			await physics_frame
+			_game.player.health = _game.player.max_health
+			if i == 3 and mode == "tapped":
+				Input.action_release("jump")
+			if not _game.player.seismic_slam_ready:
+				fired = true
+				break
+		Input.action_release("jump")
+		_expect(fired and _game._shake_timer > 0.0, "a Seismic Slam goes off on landing (jump %s)" % mode)
+		for i in 60:
+			await physics_frame
+	_main._show_start()
 
 
 ## Month changes must not wait for work a TV stick needs long for: every
