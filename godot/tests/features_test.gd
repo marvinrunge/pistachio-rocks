@@ -570,22 +570,21 @@ func _hazard_positions(water_factor: float) -> Array:
 # --- Skill cards -----------------------------------------------------------------
 
 
-## Every card has an icon and a text; normal months always offer a plain stat
-## card; one-off cards, rivals and maxed cards are not offered again.
+## Every card has an icon and a text; every offer has a common card; one-off
+## cards, rivals and maxed cards are not offered again.
 func _check_skill_offers() -> void:
 	var ids := {}
-	for pool in [Skills.PERMANENT_POOL, Skills.EVENT_POOL, Skills.YEARLY_POOL]:
-		for skill in pool:
-			_expect(not ids.has(skill["id"]), "%s is listed once" % skill["id"])
-			ids[skill["id"]] = true
-			_expect(Ui.icon(skill["icon"]) != null, "%s has an icon" % skill["id"])
-			_expect(Skills.get_by_id(skill["id"]) == skill, "%s can be looked up" % skill["id"])
-			for character in Characters.LIST:
-				var stats := NutStats.new(character)
-				var state := {"ability": Abilities.for_character(character["id"]), "recharge": 1.0, "power": 0}
-				var text := Skills.describe(skill, stats, 0, state)
-				_expect(not text.is_empty() and not text.contains("%"[0] + "s"),
-					"%s describes itself for the %s" % [skill["id"], character["id"]])
+	for skill in Skills.CARDS:
+		_expect(not ids.has(skill["id"]), "%s is listed once" % skill["id"])
+		ids[skill["id"]] = true
+		_expect(Ui.icon(skill["icon"]) != null, "%s has an icon" % skill["id"])
+		_expect(Skills.get_by_id(skill["id"]) == skill, "%s can be looked up" % skill["id"])
+		for character in Characters.LIST:
+			var stats := NutStats.new(character)
+			var state := {"ability": Abilities.for_character(character["id"]), "recharge": 1.0, "power": 0}
+			var text := Skills.describe(skill, stats, 0, state)
+			_expect(not text.is_empty() and not text.contains("%"[0] + "s"),
+				"%s describes itself for the %s" % [skill["id"], character["id"]])
 
 	var seen := {}
 	var generator := RandomNumberGenerator.new()
@@ -593,18 +592,14 @@ func _check_skill_offers() -> void:
 		generator.seed = run_seed
 		var offer := Skills.roll_choices(1, [], generator)
 		_expect(offer.size() == 3, "a normal month offers three cards")
-		_expect(offer.any(func(skill): return skill["id"] in Skills.CLASSICS), "always with a plain stat card")
+		_expect(offer.any(func(skill): return skill["rarity"] == "common"), "always with a common card")
 		for skill in offer:
 			seen[skill["id"]] = true
 		generator.seed = run_seed
 		_expect(Skills.roll_choices(1, [], generator) == offer, "the offer follows the seed")
-	for skill in Skills.PERMANENT_POOL:
+	for skill in Skills.CARDS:
 		_expect(seen.has(skill["id"]), "%s comes up in normal months" % skill["id"])
 	_check_rarities()
-	var yearly := Skills.roll_choices(12, [])
-	_expect(yearly.any(func(skill): return skill["id"] == "overcharge"), "Overcharge is a yearly card")
-	var event_ids := Skills.EVENT_POOL.map(func(skill): return skill["id"])
-	_expect("squirrelBane" in event_ids and "lightningSense" in event_ids, "Squirrel Bane and Lightning Sense follow events")
 
 	var taken := [Skills.get_by_id("overcharge"), Skills.get_by_id("giantShell"), Skills.get_by_id("rockCrusher")]
 	var maxed := Skills.maxed(taken, 0.0, 1.0, 0)
@@ -619,13 +614,15 @@ func _check_skill_offers() -> void:
 			_expect(not offer.any(func(skill): return skill["id"] in maxed + Skills.ONCE), "left-out cards stay out")
 
 
-## Rarities: every card has one, and the offers follow their chances.
+## Rarities: every card has one, the offers follow their chances, and the
+## ends of seasons and years bring rarer cards.
 func _check_rarities() -> void:
-	for pool in [Skills.PERMANENT_POOL, Skills.EVENT_POOL, Skills.YEARLY_POOL]:
-		for skill in pool:
-			_expect(Skills.RARITIES.has(skill.get("rarity", "")), "%s has a rarity" % skill["id"])
-	for id in Skills.CLASSICS:
+	for skill in Skills.CARDS:
+		_expect(Skills.RARITIES.has(skill.get("rarity", "")), "%s has a rarity" % skill["id"])
+	for id in ["shellFortification", "increasedAgility", "soothingRains"]:
 		_expect(Skills.get_by_id(id)["rarity"] == "common", "%s is common" % id)
+	_expect(Skills.RARITY_ORDER.size() == Skills.RARITIES.size()
+		and Skills.RARITY_ORDER.all(func(key): return Skills.RARITIES.has(key)), "the rarities are in order")
 	var total := 0.0
 	for key in Skills.RARITIES:
 		total += float(Skills.RARITIES[key]["chance"])
@@ -641,30 +638,45 @@ func _check_rarities() -> void:
 			slots[skill["rarity"]] += 1
 			offers[skill["id"]] = int(offers.get(skill["id"], 0)) + 1
 	var share := func(key: String) -> float: return float(slots[key]) / (count * Skills.CHOICE_COUNT)
-	_expect(share.call("common") > 0.57 and share.call("common") < 0.67, "about 60 %% of the cards are common (%.3f)" % share.call("common"))
-	_expect(share.call("rare") > 0.25 and share.call("rare") < 0.33, "about 30 %% rare (%.3f)" % share.call("rare"))
-	_expect(share.call("epic") > 0.07 and share.call("epic") < 0.12, "and about 10 %% epic (%.3f)" % share.call("epic"))
+	_expect(share.call("common") > 0.67 and share.call("common") < 0.75, "about 70 %% of the cards are common (%.3f)" % share.call("common"))
+	_expect(share.call("rare") > 0.21 and share.call("rare") < 0.28, "about 25 %% rare (%.3f)" % share.call("rare"))
+	_expect(share.call("epic") > 0.03 and share.call("epic") < 0.07, "and about 5 %% epic (%.3f)" % share.call("epic"))
 	var least_common := count
 	var most_epic := 0
-	for skill in Skills.PERMANENT_POOL:
+	for skill in Skills.CARDS:
 		if skill["rarity"] == "common":
 			least_common = mini(least_common, int(offers.get(skill["id"], 0)))
 		elif skill["rarity"] == "epic":
 			most_epic = maxi(most_epic, int(offers.get(skill["id"], 0)))
 	_expect(most_epic * 3 < least_common, "an epic card comes up far less often than a common one (%d, %d)" % [most_epic, least_common])
 
-	var phoenix := 0
-	var water := 0
-	for i in count:
-		var offer := Skills.roll_choices(3, [], generator)
-		phoenix += offer.filter(func(skill): return skill["id"] == "extraLife").size()
-		water += offer.filter(func(skill): return skill["id"] == "waterAffinity").size()
-	_expect(phoenix * 2 < water and phoenix > 0, "Phoenix Kernel is an epic event card (%d, %d)" % [phoenix, water])
+	# The end of a season promises a rare or epic card, the end of a year an
+	# epic one, in the middle of the offer.
+	_expect(Skills.offer_floor(1) == "" and Skills.offer_floor(3) == "rare" and Skills.offer_floor(9) == "rare"
+		and Skills.offer_floor(12) == "epic" and Skills.offer_floor(24) == "epic" and Skills.offer_floor(0) == "",
+		"seasons end on a rare card, years on an epic one")
+	var common := func(skill): return skill["rarity"] == "common"
+	var season_epics := 0
+	var year_cards := {}
+	for i in 600:
+		var season := Skills.roll_choices(6, [], generator)
+		_expect(season.size() == 3 and season[1]["rarity"] != "common" and season.any(common),
+			"the end of a season: a rare or epic card in the middle, and a common one")
+		if season[1]["rarity"] == "epic":
+			season_epics += 1
+		var year := Skills.roll_choices(12, [], generator)
+		_expect(year.size() == 3 and year[1]["rarity"] == "epic" and year.any(common),
+			"the end of a year: an epic card in the middle, and a common one")
+		year_cards[year[1]["id"]] = true
+	_expect(season_epics > 60 and season_epics < 160, "a season's card is epic about one time in six (%d of 600)" % season_epics)
+	for skill in Skills.CARDS:
+		if skill["rarity"] == "epic":
+			_expect(year_cards.has(skill["id"]), "%s can crown a year" % skill["id"])
 
 	# A rarity the pool has run out of gives its slots to the others.
-	var not_epic := Skills.PERMANENT_POOL.filter(func(skill): return skill["rarity"] != "epic").map(
+	var not_epic := Skills.CARDS.filter(func(skill): return skill["rarity"] != "epic").map(
 		func(skill): return skill["id"])
-	var epics := Skills.PERMANENT_POOL.filter(func(skill): return skill["rarity"] == "epic").map(
+	var epics := Skills.CARDS.filter(func(skill): return skill["rarity"] == "epic").map(
 		func(skill): return skill["id"])
 	for i in 50:
 		var offer := Skills.roll_choices(1, not_epic, generator)
@@ -674,6 +686,9 @@ func _check_rarities() -> void:
 		var offer := Skills.roll_choices(1, epics, generator)
 		_expect(offer.size() == 3 and offer.all(func(skill): return skill["rarity"] != "epic"),
 			"a pool without epic cards still fills three slots")
+		offer = Skills.roll_choices(12, epics, generator)
+		_expect(offer.size() == 3 and offer.all(func(skill): return skill["rarity"] != "epic"),
+			"and so does a year's end without them")
 
 
 func _check_ability_skills() -> void:
@@ -968,6 +983,15 @@ func _check_daily_menu() -> void:
 		"and epic cards theirs")
 	_expect(cards[0].get_child(0).get_node("Hint").text == "Take the deal", "and offer a deal")
 	_expect(str(texts[1]).contains(game.ability["name"]), "Ability Boost names the nut's ability (%s)" % texts[1])
+	var subtitle: Label = screen.get_node("Center/Column/Subtitle")
+	_expect(subtitle.text.begins_with("Pick a skill"), "a normal month just asks for a pick")
+	screen.present(3, choices, game.stats, 0, {}, game.ability_state())
+	_expect(subtitle.text.contains("rare"), "the end of a season promises a rare card (%s)" % subtitle.text)
+	screen.present(12, choices, game.stats, 0, {}, game.ability_state())
+	_expect(subtitle.text.contains("epic"), "the end of a year an epic one (%s)" % subtitle.text)
+	screen.present(1, choices, game.stats, 0, {}, game.ability_state())
+	_expect(subtitle.text.begins_with("Pick a skill") and not subtitle.has_theme_color_override("font_color"),
+		"and the next month asks plainly again")
 	game.stop()
 	main.queue_free()
 	await process_frame

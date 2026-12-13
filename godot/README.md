@@ -248,37 +248,45 @@ The level-up cards show the exact numbers for the nut you are playing.
 
 ### Ability, hazard and trade-off cards
 
-Since 0.6.0 more cards come up (`scripts/skills.gd`). Normal months offer three cards from
-the stat skills, the ability cards and the trade-offs, always with at least one of Shell
-Fortification, Increased Agility and Soothing Rains among them. The offer follows the run
-seed, so the Daily Challenge offers everyone the same cards.
+Since 0.6.0 more cards come up (`scripts/skills.gd`). Every month ends with three cards
+drawn from one pool of all 18 cards. The offer follows the run seed, so the Daily
+Challenge offers everyone the same cards.
 
 **Rarities.** Every card is Common, Rare or Epic; the card names its rarity, and rare and
-epic cards wear a border in its colour. Each of the three slots first rolls a rarity, then
-one of the pool's cards of that rarity. A rarity the pool has run out of (taken, maxed or
-not in this pool) passes its share to the others.
+epic cards wear a border in its colour. Each slot first rolls a rarity, then one of the
+cards of that rarity. A rarity with no card left (taken once, maxed or ruled out) passes
+its share to the others. Every offer has at least one common card.
 
-| Rarity | Chance per slot | Normal months | After events | Yearly |
-| :-- | :-- | :-- | :-- | :-- |
-| Common | 60 % | Shell Fortification, Increased Agility, Soothing Rains | Water Affinity, Squirrel Bane, Lightning Sense | |
-| Rare | 30 % | Quick Wits, Ability Boost, Giant Shell, Tiny Nut | Stone Shell | Photosynthesis |
-| Epic | 10 % | Guardian Orb, Rock Crusher, Boulder Season | Phoenix Kernel | Golden Touch, Overcharge |
-
-In a normal month each common card is in about 62 % of the offers, each rare card in
-about 21 % and each epic card in about 9 %. After an event, Phoenix Kernel comes up in
-about 30 % of the offers and the other cards in about 67 %. The yearly pool has three
-cards, so all of them come up.
-
-| Card | When | Effect |
+| Rarity | Chance per slot | Cards |
 | :-- | :-- | :-- |
-| Quick Wits | normal months, stacks to −60 % | the ability recharges 15 % faster |
-| Ability Boost | normal months, 3 stacks | +30 % of the ability's main value: Dash distance, Spike Ball / Slow Motion / Cap Shield / Water Magnet time (and the magnet's range), Ground Pound reach, Double Jump height, Coconut Milk healing |
-| Overcharge | yearly, once | the ability holds two charges, which come back one at a time |
-| Squirrel Bane | after events, once | stomps score double, squirrels run 15 % slower |
-| Lightning Sense | after events, once | every bolt warns 0.3 s longer, aimed lightning too |
-| Guardian Orb | normal months, up to 3 orbs | an orb circles the nut once every 1.8 s (rolling along the ground below it) and smashes the first rock it touches (not meteors) for the rock's usual points, without damage; then it rests 4 s. More orbs spread out evenly. |
+| Common | 70 % | Shell Fortification, Increased Agility, Soothing Rains, Water Affinity, Squirrel Bane, Lightning Sense |
+| Rare | 25 % | Quick Wits, Ability Boost, Giant Shell, Tiny Nut, Stone Shell, Photosynthesis |
+| Epic | 5 % | Guardian Orb, Rock Crusher, Boulder Season, Phoenix Kernel, Golden Touch, Overcharge |
 
-**Trade-offs** are marked on their card and are taken once a run:
+**Season and year ends.** After the third month of a season (its event month) one card,
+shown in the middle, is sure to be rare or better (rare five times in six, epic once).
+After every twelfth month it is sure to be epic. The level-up screen says so under the
+title.
+
+How often a given card is offered:
+
+| | Each common card | Each rare card | Each epic card |
+| :-- | --: | --: | --: |
+| Normal month | 36 % | 12 % | 2 % |
+| End of a season | 25 % | 21 % | 4 % |
+| End of a year | 25 % | 7 % | 18 % |
+
+| Card | Rarity | Effect |
+| :-- | :-- | :-- |
+| Quick Wits | rare, stacks to −60 % | the ability recharges 15 % faster |
+| Ability Boost | rare, 3 stacks | +30 % of the ability's main value: Dash distance, Spike Ball / Slow Motion / Cap Shield / Water Magnet time (and the magnet's range), Ground Pound reach, Double Jump height, Coconut Milk healing |
+| Overcharge | epic, once | the ability holds two charges, which come back one at a time |
+| Squirrel Bane | common, once | stomps score double, squirrels run 15 % slower |
+| Lightning Sense | common, once | every bolt warns 0.3 s longer, aimed lightning too |
+| Guardian Orb | epic, up to 3 orbs | an orb circles the nut once every 1.8 s (rolling along the ground below it) and smashes the first rock it touches (not meteors) for the rock's usual points, without damage; then it rests 4 s. More orbs spread out evenly. |
+
+**Trade-offs** are marked on their card and are taken once a run. Giant Shell and Tiny Nut
+are rare, Rock Crusher and Boulder Season epic.
 
 | Card | Good | Bad |
 | :-- | :-- | :-- |
@@ -304,7 +312,7 @@ scripts/       Gameplay logic
   characters.gd          Playable nuts: base values, perks, unlock challenges
   nut_stats.gd           Shell, speed and healing of a run, with skill bonuses
   unlocks.gd             Unlock requirement helpers
-  skills.gd              Level-up skill pools
+  skills.gd              Level-up cards, rarities and offers
   achievements.gd        In-run achievements and their rewards
   game.gd                Run orchestration: spawning, collisions, seasons, events
   player.gd              Physics and character rendering

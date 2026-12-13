@@ -54,6 +54,7 @@ func fit(room: Vector2) -> void:
 func present(month_counter: int, choices: Array, stats: NutStats = null, photosynthesis_level := 0,
 		forecast: Dictionary = {}, ability_state: Dictionary = {}) -> void:
 	%Title.text = "Month %d survived!" % month_counter
+	_show_subtitle(Skills.offer_floor(month_counter))
 	_forecast.visible = not forecast.is_empty()
 	if not forecast.is_empty():
 		(_forecast.get_child(0) as TextureRect).texture = Ui.icon(forecast["icon"])
@@ -85,6 +86,23 @@ func present(month_counter: int, choices: Array, stats: NutStats = null, photosy
 			button.disabled = false
 		if not buttons.is_empty() and is_visible_in_tree():
 			buttons[0].grab_focus())
+
+
+## Under the title: what to do, or at the end of a season or year which
+## rarity one of the cards is sure to have.
+func _show_subtitle(floor_rarity: String) -> void:
+	var subtitle: Label = $Center/Column/Subtitle
+	match floor_rarity:
+		"rare":
+			subtitle.text = "End of the season: one card is rare or better."
+		"epic":
+			subtitle.text = "End of the year: one card is epic!"
+		_:
+			subtitle.text = "Pick a skill to carry into the next month."
+	if floor_rarity.is_empty():
+		subtitle.remove_theme_color_override("font_color")
+	else:
+		subtitle.add_theme_color_override("font_color", Skills.RARITIES[floor_rarity]["color"])
 
 
 ## An empty card; [method _fill_card] puts a skill on it.

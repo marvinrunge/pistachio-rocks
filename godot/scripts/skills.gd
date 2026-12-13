@@ -1,4 +1,4 @@
-## Skill pools offered at the end of every month.
+## The skill cards offered at the end of every month.
 ##
 ## `icon` names an SVG in `res://assets/icons/`. The stat skills add a
 ## percentage of the nut's own base value (see `NutStats`), so the differences
@@ -6,7 +6,8 @@
 class_name Skills
 extends RefCounted
 
-const PERMANENT_POOL := [
+## Every card. Each offer draws from all of them (see [method roll_choices]).
+const CARDS := [
 	{
 		"id": "shellFortification",
 		"title": "Shell Fortification",
@@ -92,20 +93,6 @@ const PERMANENT_POOL := [
 		"rarity": "epic",
 		"tradeoff": true,
 	},
-]
-
-## The plain stat skills; every offer in a normal month has at least one.
-const CLASSICS := ["shellFortification", "increasedAgility", "soothingRains"]
-
-## How often each rarity fills a slot of an offer. When a pool has no card of
-## the rarity left, the slot goes to the other rarities in the same ratio.
-const RARITIES := {
-	"common": {"name": "Common", "chance": 0.6, "color": Color("cbd5e1")},
-	"rare": {"name": "Rare", "chance": 0.3, "color": Color("7dd3fc")},
-	"epic": {"name": "Epic", "chance": 0.1, "color": Color("d8b4fe")},
-}
-
-const EVENT_POOL := [
 	{
 		"id": "waterAffinity",
 		"title": "Water Affinity",
@@ -146,9 +133,6 @@ const EVENT_POOL := [
 		"icon": "lightning_sense",
 		"rarity": "common",
 	},
-]
-
-const YEARLY_POOL := [
 	{
 		"id": "photosynthesis",
 		"title": "Photosynthesis",
@@ -174,6 +158,20 @@ const YEARLY_POOL := [
 		"rarity": "epic",
 	},
 ]
+
+## How often each rarity fills a slot of an offer. When the pool has no card of
+## the rarity left, the slot goes to the other rarities in the same ratio.
+const RARITIES := {
+	"common": {"name": "Common", "chance": 0.7, "color": Color("cbd5e1")},
+	"rare": {"name": "Rare", "chance": 0.25, "color": Color("7dd3fc")},
+	"epic": {"name": "Epic", "chance": 0.05, "color": Color("d8b4fe")},
+}
+## The rarities from the most common up.
+const RARITY_ORDER := ["common", "rare", "epic"]
+## At the end of a season (its event month) one card of the offer is at least
+## rare, at the end of a year at least epic.
+const SEASON_FLOOR := "rare"
+const YEAR_FLOOR := "epic"
 
 ## Skills that only work once a run; they are not offered again.
 const ONCE := [
@@ -287,12 +285,11 @@ static func _change_text(label: String, stats: NutStats, key: String, fraction: 
 static func rarity(skill: Dictionary) -> Dictionary:
 	return RARITIES[skill.get("rarity", "common")]
 
-## Looks a skill up in every pool. Saved scores only need to store the id.
+## Looks a card up by its id. Saved scores only need to store the id.
 static func get_by_id(id: String) -> Dictionary:
-	for pool in [PERMANENT_POOL, EVENT_POOL, YEARLY_POOL]:
-		for skill in pool:
-			if skill["id"] == id:
-				return skill
+	for skill in CARDS:
+		if skill["id"] == id:
+			return skill
 	return {}
 
 ## Ids of the skills that cannot be offered any more: one-off skills already
@@ -323,31 +320,47 @@ static func maxed(acquired: Array, block_chance: float, recharge: float, boost_p
 	return ids
 
 
+## The rarity one card of the offer after `month_counter` is guaranteed to
+## have at least: [constant YEAR_FLOOR] after every twelfth month,
+## [constant SEASON_FLOOR] after the other season ends, none otherwise.
+static func offer_floor(month_counter: int) -> String:
+	if month_counter <= 0 or month_counter % 3 != 0:
+		return ""
+	return YEAR_FLOOR if month_counter % 12 == 0 else SEASON_FLOOR
+
+
 ## Picks up to three skills for the level-up screen.
 ##
-## Yearly skills are offered after every twelfth month, event skills after the
-## other event months and permanent skills for all remaining months, always
-## with at least one plain stat skill among them. Each slot first rolls a
-## rarity (see [constant RARITIES]), then one of the pool's cards of that
-## rarity. Skills in `excluded` (see [method maxed]) are left out. The game
-## passes its run generator as `rng`, so a seeded run offers the same skills.
+## Each slot first rolls a rarity (see [constant RARITIES]), then one of the
+## cards of that rarity. At the end of a season or year one card, shown in the
+## middle, is at least [method offer_floor]'s rarity; every offer has at least
+## one common card. Skills in `excluded` (see [method maxed]) are left out. The
+## game passes its run generator as `rng`, so a seeded run offers the same
+## skills.
 static func roll_choices(month_counter: int, excluded: Array = [], rng: RandomNumberGenerator = null) -> Array:
-	var source: Array = PERMANENT_POOL
-	var event_just_ended := (month_counter - 1) % 3 == 2
-	if event_just_ended and month_counter > 0 and month_counter % 12 == 0:
-		source = YEARLY_POOL
-	elif event_just_ended:
-		source = EVENT_POOL
-	var pool: Array = source.filter(func(skill): return not skill["id"] in excluded)
+	var pool: Array = CARDS.filter(func(skill): return not skill["id"] in excluded)
+	var special := {}
+	var floor_rarity := offer_floor(month_counter)
+	if not floor_rarity.is_empty():
+		var lowest := RARITY_ORDER.find(floor_rarity)
+		var rare_enough := pool.filter(
+			func(skill): return RARITY_ORDER.find(skill.get("rarity", "common")) >= lowest)
+		if not rare_enough.is_empty():
+			special = _roll_card(rare_enough, rng)
+			pool.erase(special)
 	var offered := []
-	while offered.size() < CHOICE_COUNT and not pool.is_empty():
+	var slots := CHOICE_COUNT - (0 if special.is_empty() else 1)
+	while offered.size() < slots and not pool.is_empty():
 		var skill := _roll_card(pool, rng)
 		offered.append(skill)
 		pool.erase(skill)
-	if source == PERMANENT_POOL and not offered.any(func(skill): return skill["id"] in CLASSICS):
-		var classics := pool.filter(func(skill): return skill["id"] in CLASSICS)
-		if not classics.is_empty() and not offered.is_empty():
-			offered[offered.size() - 1] = classics[_roll_index(classics.size(), rng)]
+	var common := func(skill): return skill.get("rarity", "common") == "common"
+	if not offered.is_empty() and not offered.any(common):
+		var commons := pool.filter(common)
+		if not commons.is_empty():
+			offered[offered.size() - 1] = commons[_roll_index(commons.size(), rng)]
+	if not special.is_empty():
+		offered.insert(mini(1, offered.size()), special)
 	return offered
 
 
@@ -355,12 +368,12 @@ static func roll_choices(month_counter: int, excluded: Array = [], rng: RandomNu
 ## has, then one of its cards of that rarity.
 static func _roll_card(pool: Array, rng: RandomNumberGenerator) -> Dictionary:
 	var total := 0.0
-	for key in RARITIES:
+	for key in RARITY_ORDER:
 		if pool.any(func(skill): return skill.get("rarity", "common") == key):
 			total += float(RARITIES[key]["chance"])
 	var roll := (rng.randf() if rng != null else randf()) * total
 	var picked := ""
-	for key in RARITIES:
+	for key in RARITY_ORDER:
 		if not pool.any(func(skill): return skill.get("rarity", "common") == key):
 			continue
 		picked = key
