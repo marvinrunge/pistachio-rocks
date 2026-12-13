@@ -1,13 +1,15 @@
 extends SceneTree
 ## Checks the mechanics added in 0.6.0, one by one, by stepping the simulation
 ## by hand:
-## - close calls build a combo that multiplies points; damage ends it;
+## - caught drops build a combo that multiplies points; damage ends it;
 ## - squirrels come out at a set distance, chase, bite, and flee when stomped;
 ## - aimed lightning follows the nut, stops and strikes where it stopped;
 ## - every nut's ability on the Down key does what it says and recharges;
 ## - odd weather (mutators) comes in quiet months only and works as described;
 ## - the Daily Challenge is the same for everyone on a day, and the run's
-##   random streams keep rocks independent of the player's choices.
+##   random streams keep rocks independent of the player's choices;
+## - the skill cards for abilities, squirrels and lightning, and the trade-off
+##   cards, do what they say and are offered by the rules.
 ##
 ##     godot --headless --path godot -s res://tests/features_test.gd
 
@@ -47,6 +49,10 @@ func _run() -> void:
 	_check_mutators()
 	_check_daily()
 	_check_streams()
+	_check_skill_offers()
+	_check_ability_skills()
+	_check_hazard_skills()
+	_check_tradeoffs()
 	_game.queue_free()
 	await process_frame
 	await _check_daily_menu()
@@ -115,34 +121,37 @@ func _check_combo() -> void:
 		_expect(_game.combo_multiplier(count) == steps[count], "a combo of %d multiplies by %d" % [count, steps[count]])
 
 	_start()
-	var before: float = _game.score
+	_drop_on(ElementScript.Kind.WATER)
+	_step(3)
+	_expect(_game.drops_collected == 1 and _game.combo == 1, "a caught drop adds to the combo")
+	_drop_on(ElementScript.Kind.SNOW)
+	_step(3)
+	_expect(_game.combo == 2, "a snowflake does too")
 	_drop_beside(8.0)
 	_step(3)
-	_expect(_game.near_misses == 1 and _game.combo == 1, "a rock landing 8 px beside the nut is a close call")
-	_expect(_game.score - before >= _game.NEAR_MISS_POINTS, "a close call scores %d points" % _game.NEAR_MISS_POINTS)
-	_drop_beside(_game.NEAR_MISS_GAP + 40.0)
-	_step(3)
-	_expect(_game.near_misses == 1, "a rock landing further away is no close call")
+	_expect(_game.combo == 2, "a rock landing beside the nut does not")
 
-	# At a combo of 5 the points double.
+	# At a combo of 5 the points double; the rock that ends the combo still
+	# counts with it.
 	_game.combo = 4
-	before = _game.score
-	_drop_beside(4.0)
+	_drop_on(ElementScript.Kind.WATER)
 	_step(3)
-	var gained: float = _game.score - before - 3 * STEP
-	_expect(_game.combo == 5 and is_equal_approx(gained, _game.NEAR_MISS_POINTS * 2),
-		"the fifth step doubles the points of a close call (got %.2f)" % gained)
-	_expect(_game.best_combo == 5, "the best combo is kept")
-	# A smashed rock counts double too, and the hit ends the combo.
-	before = _game.score
+	_expect(_game.combo == 5 and _game.best_combo == 5, "the best combo is kept")
+	var before: float = _game.score
 	_drop_beside(-30.0)
 	_step(3)
-	gained = _game.score - before - 3 * STEP
+	var gained: float = _game.score - before - 3 * STEP
 	_expect(is_equal_approx(gained, 2 * 2), "a smashed rock scores x2 at a combo of 5 (got %.2f)" % gained)
 	_expect(_game.combo == 0 and _game.best_combo == 5, "taking damage ends the combo")
 	var stats := _finish_stats()
-	_expect(stats.get("near_misses") == 2 and stats.get("best_combo") == 5 and stats.has("stomps"),
-		"a finished run reports close calls, best combo and stomps")
+	_expect(stats.get("best_combo") == 5 and stats.has("stomps") and not stats.has("near_misses"),
+		"a finished run reports the best combo and stomps")
+
+
+## A drop or rock about to land on the nut.
+func _drop_on(kind: int, size := 20.0) -> Node2D:
+	var nut: Rect2 = _player.hitbox()
+	return _drop(kind, nut.get_center().x - size * 0.5, nut.position.y - size - 2.0, size)
 
 
 func _finish_stats() -> Dictionary:
@@ -557,6 +566,217 @@ func _hazard_positions(water_factor: float) -> Array:
 	return positions
 
 
+# --- Skill cards -----------------------------------------------------------------
+
+
+## Every card has an icon and a text; normal months always offer a plain stat
+## card; one-off cards, rivals and maxed cards are not offered again.
+func _check_skill_offers() -> void:
+	var ids := {}
+	for pool in [Skills.PERMANENT_POOL, Skills.EVENT_POOL, Skills.YEARLY_POOL]:
+		for skill in pool:
+			_expect(not ids.has(skill["id"]), "%s is listed once" % skill["id"])
+			ids[skill["id"]] = true
+			_expect(Ui.icon(skill["icon"]) != null, "%s has an icon" % skill["id"])
+			_expect(Skills.get_by_id(skill["id"]) == skill, "%s can be looked up" % skill["id"])
+			for character in Characters.LIST:
+				var stats := NutStats.new(character)
+				var state := {"ability": Abilities.for_character(character["id"]), "recharge": 1.0, "power": 0}
+				var text := Skills.describe(skill, stats, 0, state)
+				_expect(not text.is_empty() and not text.contains("%"[0] + "s"),
+					"%s describes itself for the %s" % [skill["id"], character["id"]])
+
+	var seen := {}
+	var generator := RandomNumberGenerator.new()
+	for run_seed in 400:
+		generator.seed = run_seed
+		var offer := Skills.roll_choices(1, [], generator)
+		_expect(offer.size() == 3, "a normal month offers three cards")
+		_expect(offer.any(func(skill): return skill["id"] in Skills.CLASSICS), "always with a plain stat card")
+		for skill in offer:
+			seen[skill["id"]] = true
+		generator.seed = run_seed
+		_expect(Skills.roll_choices(1, [], generator) == offer, "the offer follows the seed")
+	for skill in Skills.PERMANENT_POOL:
+		_expect(seen.has(skill["id"]), "%s comes up in normal months" % skill["id"])
+	var yearly := Skills.roll_choices(12, [])
+	_expect(yearly.any(func(skill): return skill["id"] == "overcharge"), "Overcharge is a yearly card")
+	var event_ids := Skills.EVENT_POOL.map(func(skill): return skill["id"])
+	_expect("squirrelBane" in event_ids and "lightningSense" in event_ids, "Squirrel Bane and Lightning Sense follow events")
+
+	var taken := [Skills.get_by_id("overcharge"), Skills.get_by_id("giantShell"), Skills.get_by_id("rockCrusher")]
+	var maxed := Skills.maxed(taken, 0.0, 1.0, 0)
+	for id in ["overcharge", "giantShell", "tinySeed", "rockCrusher"]:
+		_expect(id in maxed, "%s is not offered again" % id)
+	_expect(not "boulderSeason" in maxed and not "quickWits" in maxed, "the others still are")
+	maxed = Skills.maxed([], Skills.MAX_BLOCK_CHANCE, Skills.MIN_RECHARGE, Abilities.MAX_BOOST)
+	_expect("blockChance" in maxed and "quickWits" in maxed and "abilityBoost" in maxed, "maxed cards are left out")
+	for month in [1, 12]:
+		for i in 50:
+			var offer := Skills.roll_choices(month, maxed + Skills.ONCE)
+			_expect(not offer.any(func(skill): return skill["id"] in maxed + Skills.ONCE), "left-out cards stay out")
+
+
+func _check_ability_skills() -> void:
+	# Quick Wits: 15 % faster per card, down to 40 %.
+	_start("pistachio")
+	_game.apply_skill(Skills.get_by_id("quickWits"))
+	_quiet()
+	_press_ability()
+	_expect(is_equal_approx(_game.ability_cooldown, 5.0 * 0.85 - STEP) or is_equal_approx(_game.ability_cooldown, 5.0 * 0.85),
+		"Quick Wits: Dash recharges in 4.25 s (%.3f)" % _game.ability_cooldown)
+	for i in 6:
+		_game.apply_skill(Skills.get_by_id("quickWits"))
+	_expect(is_equal_approx(_game.ability_recharge, Skills.MIN_RECHARGE), "Quick Wits stops at 60 %")
+	_expect(_game.ability_cooldown <= 5.0 * Skills.MIN_RECHARGE + 0.001, "and shortens a running recharge")
+
+	# Overcharge: two uses in a row, then one charge back at a time.
+	_start("pistachio")
+	_game.apply_skill(Skills.get_by_id("overcharge"))
+	_quiet()
+	_press_ability()
+	_expect(_game.ability_charges == 1 and _game.ability_cooldown > 4.9, "Overcharge: one charge left after a dash")
+	_step(int(Abilities.get_by_id("dash")["duration"] * 60.0) + 2)
+	_press_ability()
+	_expect(_game.ability_charges == 0, "a second dash right away")
+	_press_ability()
+	_expect(_game.ability_charges == 0 and not _game.ability_ready(), "then it is empty")
+	_step(5 * 60)
+	# The first charge was back 5 s after the first dash; the second is on its way.
+	_expect(_game.ability_charges == 1 and _game.ability_cooldown > 4.5, "one charge comes back, and the next recharges")
+	_step(5 * 60 + 1)
+	_expect(_game.ability_charges == 2 and is_zero_approx(_game.ability_cooldown), "then both are back")
+
+	# Ability Boost: 30 % more of the ability's main value.
+	_start("chestnut")
+	_game.apply_skill(Skills.get_by_id("abilityBoost"))
+	_quiet()
+	_press_ability()
+	_expect(is_equal_approx(_game.ability_time, 1.5 * 1.3 - STEP) or is_equal_approx(_game.ability_time, 1.5 * 1.3),
+		"Ability Boost: Spike Ball lasts 1.95 s (%.3f)" % _game.ability_time)
+	_start("walnut")
+	_game.apply_skill(Skills.get_by_id("abilityBoost"))
+	_quiet()
+	var center: float = _player.center().x
+	var reached := _drop(ElementScript.Kind.ROCK, center + 140.0 - 10.0, 200.0)
+	var beyond := _drop(ElementScript.Kind.ROCK, center + 170.0, 200.0)
+	_press_ability()
+	_expect(reached.is_queued_for_deletion() and not beyond.is_queued_for_deletion(), "Ground Pound reaches 312 px")
+	_start("coconut")
+	_game.apply_skill(Skills.get_by_id("abilityBoost"))
+	_quiet()
+	_player.health = 1.0
+	_press_ability()
+	_expect(is_equal_approx(_player.health, 1.0 + snappedf(_game.max_health * 0.325, 0.1)), "Coconut Milk regrows 32.5 %")
+	_start("almond")
+	for i in 3:
+		_game.apply_skill(Skills.get_by_id("abilityBoost"))
+	_quiet()
+	_player.position.y -= 100.0
+	_player.velocity.y = 0.0
+	_press_ability()
+	var strength := absf(_player.velocity.y - Consts.GRAVITY * STEP)
+	_expect(is_equal_approx(strength * strength, pow(Abilities.DOUBLE_JUMP_STRENGTH, 2) * 1.9),
+		"three boosts make the second jump 90 %% higher (%.1f)" % strength)
+	_game.stop()
+
+
+func _check_hazard_skills() -> void:
+	# Squirrel Bane: double points for a stomp, a slower squirrel.
+	_start()
+	_game.apply_skill(Skills.get_by_id("squirrelBane"))
+	_quiet()
+	var squirrel: Node2D = _game._squirrel
+	_game._spawn_squirrel()
+	var normal: float = minf(SquirrelScript.MAX_SPEED, SquirrelScript.BASE_SPEED)
+	_expect(is_equal_approx(squirrel.speed, normal * _game.SQUIRREL_BANE_SPEED), "Squirrel Bane slows squirrels")
+	_step(int(SquirrelScript.EMERGE_TIME * 60.0) + 1)
+	squirrel.x = _player.center().x
+	squirrel.velocity_x = 0.0
+	_player.position.y = squirrel.hitbox().position.y - _player.shelled_size().y - 4.0
+	_player.velocity.y = 300.0
+	var before: float = _game.score
+	for i in 10:
+		_step()
+		if _game.stomps > 0:
+			break
+	_expect(_game.score - before >= 2 * _game.STOMP_POINTS and _game.score - before < 2 * _game.STOMP_POINTS + 1.0,
+		"a stomp scores double (%.2f)" % (_game.score - before))
+
+	# Lightning Sense: every bolt warns longer.
+	_start()
+	_game.apply_skill(Skills.get_by_id("lightningSense"))
+	_quiet()
+	_expect(is_equal_approx(_game.hunter_lock(), _game.HUNTER_LOCK + 0.3), "Lightning Sense: aimed lightning waits longer")
+	_game.weather.add_strike(100.0, 40.0)
+	var strike: Dictionary = _game.weather._strikes.back()
+	_expect(is_equal_approx(strike["warning"], _game.weather.WARNING_DURATION + 0.3), "and so do random bolts")
+	var hits: Array = []
+	for i in int((_game.weather.WARNING_DURATION + 0.25) * 60.0):
+		hits.append_array(_game.weather.update(STEP))
+	_expect(hits.is_empty(), "a bolt has not struck after the normal warning")
+	for i in 6:
+		hits.append_array(_game.weather.update(STEP))
+	_expect(hits.size() == 1, "it strikes 0.3 s later")
+	_game.start_run(Characters.DEFAULT_ID, SEED)
+	_expect(is_zero_approx(_game.weather.warning_bonus) and not _game.lightning_sense, "a new run starts without it")
+	_game.stop()
+
+
+func _check_tradeoffs() -> void:
+	# Giant Shell: more shell, a bigger and slower nut, feet on the ground.
+	_start("pistachio")
+	var size: Vector2 = _player.shelled_size()
+	var feet: float = _player.position.y + size.y
+	_game.apply_skill(Skills.get_by_id("giantShell"))
+	_expect(is_equal_approx(_game.max_health, 20.0 * 1.6) and is_equal_approx(_player.max_health, 32.0), "Giant Shell: 32 HP")
+	_expect(is_equal_approx(_game.max_speed, 160.0 * 0.9), "and 10 % slower")
+	_expect(_player.shelled_size().is_equal_approx(size * Skills.GIANT_SIZE), "and 25 % bigger")
+	_expect(is_equal_approx(_player.position.y + _player.shelled_size().y, feet), "standing where it stood")
+	_game.start_run("pistachio", SEED)
+	_expect(_player.shelled_size().is_equal_approx(size), "a new run starts at normal size")
+
+	# Tiny Nut: smaller, less shell.
+	_start("pistachio")
+	_game.apply_skill(Skills.get_by_id("tinySeed"))
+	_expect(is_equal_approx(_game.max_health, 13.0) and _player.health <= 13.0, "Tiny Nut: 13 HP")
+	_expect(_player.shelled_size().is_equal_approx(size * Skills.TINY_SIZE), "and 25 % smaller")
+
+	# Rock Crusher: double points and double damage.
+	_start("pistachio")
+	_game.block_chance = 0.0
+	var health: float = _player.health
+	_drop_on(ElementScript.Kind.ROCK, 20.0)
+	_step(3)
+	var plain_damage: float = health - _player.health
+	_start("pistachio")
+	_game.apply_skill(Skills.get_by_id("rockCrusher"))
+	_quiet()
+	_game.block_chance = 0.0
+	health = _player.health
+	var before: float = _game.score
+	_drop_on(ElementScript.Kind.ROCK, 20.0)
+	_step(3)
+	var gained: float = _game.score - before - 3 * STEP
+	_expect(is_equal_approx(gained, 4.0), "Rock Crusher: a 2-point rock scores 4 (%.2f)" % gained)
+	_expect(plain_damage > 0.0 and is_equal_approx(health - _player.health, plain_damage * 2.0),
+		"and hurts twice as much (%.1f, normally %.1f)" % [health - _player.health, plain_damage])
+
+	# Boulder Season: fewer, bigger rocks.
+	var plain: Dictionary = _game.spawn_rates(5, "", 800.0, 2.5)
+	var boulders: Dictionary = _game.spawn_rates(5, "", 800.0, 2.5, "", Skills.BOULDER_RATE)
+	_expect(is_equal_approx(boulders["rocks"], plain["rocks"] * 0.6) and is_equal_approx(boulders["drops"], plain["drops"]),
+		"Boulder Season: 40 % fewer rocks, as many drops")
+	_start()
+	_game.apply_skill(Skills.get_by_id("boulderSeason"))
+	_quiet()
+	for i in 30:
+		_game._spawn_hazard()
+	_expect(_live_elements().all(func(rock): return rock.size >= Consts.MIN_ELEMENT_SIZE * 1.5 - 0.01),
+		"and every rock 50 % bigger")
+	_game.stop()
+
+
 ## The start screen offers the day's challenge, which plays the day's nut and
 ## seed whether or not that nut is unlocked.
 func _check_daily_menu() -> void:
@@ -585,6 +805,20 @@ func _check_daily_menu() -> void:
 	main.get_node("%NameEntryScreen").name_submitted.emit("Daily Bot")
 	await process_frame
 	_expect(main.get_node("%HighScoresScreen").get_node("%DailyTab").button_pressed, "the daily tab opens after the run")
+
+	# Skill cards: trade-offs are marked, ability skills name the ability.
+	main._start_run()
+	var screen: Control = main.get_node("%LevelUpScreen")
+	var choices := [Skills.get_by_id("giantShell"), Skills.get_by_id("abilityBoost"), Skills.get_by_id("shellFortification")]
+	screen.present(1, choices, game.stats, 0, {}, game.ability_state())
+	await process_frame
+	var cards: Array = screen.get_node("%Cards").get_children()
+	var texts := cards.map(func(card): return card.get_child(0).get_node("Description").text)
+	_expect(cards[0].get_child(0).get_node("Tag").visible and not cards[1].get_child(0).get_node("Tag").visible,
+		"trade-off cards are marked")
+	_expect(cards[0].get_child(0).get_node("Hint").text == "Take the deal", "and offer a deal")
+	_expect(str(texts[1]).contains(game.ability["name"]), "Ability Boost names the nut's ability (%s)" % texts[1])
+	game.stop()
 	main.queue_free()
 	await process_frame
 

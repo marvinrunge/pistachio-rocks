@@ -25,8 +25,10 @@ Android (including TVs) and iOS. An earlier React + Canvas version has been reti
 - **Eight nuts to unlock:** each one has its own strengths, its own challenge and its
   own ability on Down: dash, spike ball, ground pound, water magnet, double jump, slow
   motion, cap shield or coconut milk.
-- **Close calls and combos:** let rocks land right beside you and stomp the squirrels
-  that chase you to build a combo worth up to ×5 points.
+- **Combos:** catch drops and stomp the squirrels that chase you to build a combo worth
+  up to ×5 points, then cash it in on a big rock.
+- **Ability and trade-off cards:** recharge faster, boost your ability or hold two
+  charges, or take a deal like a giant shell that makes you a bigger target.
 - **Odd weather:** Gold Rain, Low Gravity, Hail or Fog, forecast the month before.
 - **Daily Challenge:** the same nut and run for everyone, with its own leaderboard for
   the day.

@@ -12,8 +12,8 @@ Survive as many months as you can. Falling rocks crack your shell; smash them wh
 [b][color=#a3e635]Shell and seed[/color][/b]
 Your shell takes the damage. When it breaks, the bare seed is left and the next rock is fatal. Water drops heal and can regrow a broken shell; snow heals too but slows you down for a moment.
 
-[b][color=#a3e635]Close calls and combos[/color][/b]
-A rock that lands right next to you is a close call: points, and your combo grows. Stomping a squirrel and a Seismic Slam add to it too. At a combo of 5, 10, 20 and 35 every point from rocks, slams, stomps and close calls is worth x2 up to x5. Taking damage ends the combo.
+[b][color=#a3e635]Combos[/color][/b]
+Every drop you catch adds to your combo, and so do stomping a squirrel, a Seismic Slam and a Ground Pound. At a combo of 5, 10, 20 and 35 every point from rocks, slams and stomps is worth x2 up to x5. Taking damage ends the combo, but the rock that ends it still counts in full: build it up, then cash it in on a big rock.
 
 [b][color=#a3e635]Abilities[/color][/b]
 Every nut has an ability on [b]Down[/b] that recharges after use: the pistachio dashes, the chestnut curls into a spike ball, the walnut pounds the ground, the hazelnut pulls in water, the almond jumps twice, the peanut slows time, the acorn raises its cap as a shield and the coconut drinks its milk.
@@ -28,7 +28,7 @@ Every month you survive lets you pick a skill. The third month of every season b
 Once a day everyone plays the same run with the same nut: same weather, same squirrels and, on a field of the same width, the same rocks. It has its own leaderboard for the day.
 
 [b][color=#a3e635]Nuts and skills[/color][/b]
-Every nut has its own base values for shell, speed and water healing, plus perks such as an extra life or a chance to block. Skills add a percentage of your nut's base value, so a tough nut grows tougher and a fast nut faster. Finish the challenge on a locked card to unlock that nut.
+Every nut has its own base values for shell, speed and water healing, plus perks such as an extra life or a chance to block. Skills add a percentage of your nut's base value, so a tough nut grows tougher and a fast nut faster. Some skills improve your ability: it recharges faster, lasts or reaches further, or holds two charges. Trade-off cards give something good for something bad, such as a giant shell that makes you a bigger target. Finish the challenge on a locked card to unlock that nut.
 
 [b][color=#a3e635]Achievements[/color][/b]
 Rain Dancer spawns a healing fountain, Rock Breaker charges a Seismic Slam for your next landing and Escape The Reaper grows an extra shell layer."""
@@ -297,7 +297,8 @@ func _on_hud_changed() -> void:
 
 func _on_level_up(choices: Array) -> void:
 	Sfx.play_level_up()
-	_level_up_screen.present(_game.month_counter, choices, _game.stats, _game.photosynthesis_level, _game.forecast())
+	_level_up_screen.present(_game.month_counter, choices, _game.stats, _game.photosynthesis_level, _game.forecast(),
+		_game.ability_state())
 	_set_screen(Screen.LEVEL_UP)
 
 

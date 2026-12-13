@@ -172,9 +172,9 @@ static func run_payload(stats: Dictionary, player_name: String) -> Dictionary:
 	var field_width := int(stats.get("field_width", 0))
 	if field_width > 0:
 		payload["field_width"] = field_width
-	# Since 0.6.0: close calls, the best combo and squirrels stomped. The
-	# server needs them to check scores that combos multiplied.
-	for key in ["near_misses", "best_combo", "stomps"]:
+	# Since 0.6.0: the best combo and squirrels stomped. The server needs
+	# them to check scores that combos multiplied.
+	for key in ["best_combo", "stomps"]:
 		if stats.has(key):
 			payload[key] = maxi(0, int(stats[key]))
 	return payload

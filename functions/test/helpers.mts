@@ -39,7 +39,6 @@ export interface Entry {
   version: string;
   input: string;
   field_width: number;
-  near_misses: number;
   best_combo: number;
   stomps: number;
   date: string;

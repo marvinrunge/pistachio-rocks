@@ -12,8 +12,6 @@ import {
   MAX_DROPS,
   MAX_FIELD_WIDTH,
   MAX_MONTHS,
-  MAX_NEAR_MISSES_PER_SECOND,
-  MAX_POINTS_PER_NEAR_MISS,
   MAX_POINTS_PER_ROCK,
   MAX_POINTS_PER_STOMP,
   MAX_REVIVES,
@@ -64,7 +62,6 @@ interface Submission {
   version: string;
   input: string | null;
   fieldWidth: number | null;
-  nearMisses: number | null;
   bestCombo: number | null;
   stomps: number | null;
 }
@@ -120,7 +117,6 @@ function parseSubmission(data: Fields): Submission {
     version: requireString(data, "version"),
     input: optionalString(data, "input"),
     fieldWidth: optionalInt(data, "field_width"),
-    nearMisses: optionalInt(data, "near_misses"),
     bestCombo: optionalInt(data, "best_combo"),
     stomps: optionalInt(data, "stomps"),
   };
@@ -130,16 +126,16 @@ function parseSubmission(data: Fields): Submission {
  * Returns why a submission cannot be a real run, or null if it is plausible.
  *
  * The game gives 1 point per second survived (a month lasts 30 s) and round(size / 10) points per
- * smashed rock (size ≤ 40; ×10 with Golden Touch or Gold Rain; a Seismic Slam or Ground Pound
- * gives 10 per rock). Since 0.6.0 a close call gives 3 points and landing on a squirrel 25, and a
- * combo multiplies all of these by up to 5. The game runs in real time and pauses only add time,
- * so the months played cannot exceed the time since `start`.
+ * smashed rock (size ≤ 40, ≤ 60 with Boulder Season; ×2 with Rock Crusher; ×10 with Golden Touch or
+ * Gold Rain; a Seismic Slam or Ground Pound gives 10 per rock). Since 0.6.0 landing on a squirrel
+ * gives 25 (50 with Squirrel Bane), and a combo of caught drops, stomps, slams and pounds
+ * multiplies rock and stomp points by up to 5. The game runs in real time and pauses only add
+ * time, so the months played cannot exceed the time since `start`.
  */
 function implausibility(s: Submission, elapsedSeconds: number): string | null {
   if (!ID_PATTERN.test(s.characterId)) {
     return "character_id is not a valid id";
   }
-  const nearMisses = s.nearMisses ?? 0;
   const stomps = s.stomps ?? 0;
   const counts: [string, number][] = [
     ["score", s.score],
@@ -149,7 +145,6 @@ function implausibility(s: Submission, elapsedSeconds: number): string | null {
     ["rocks_destroyed", s.rocksDestroyed],
     ["drops_collected", s.dropsCollected],
     ["revives", s.revives],
-    ["near_misses", nearMisses],
     ["best_combo", s.bestCombo ?? 0],
     ["stomps", stomps],
   ];
@@ -175,20 +170,16 @@ function implausibility(s: Submission, elapsedSeconds: number): string | null {
   if (s.rocksDestroyed > MAX_ROCKS_PER_SECOND * secondsPlayed + ROCK_SLACK) {
     return "too many rocks destroyed for the time survived";
   }
-  if (nearMisses > MAX_NEAR_MISSES_PER_SECOND * secondsPlayed) {
-    return "too many close calls for the time survived";
-  }
   if (stomps > MAX_STOMPS_PER_SECOND * secondsPlayed + STOMP_SLACK) {
     return "too many squirrels stomped for the time survived";
   }
-  // Every combo step is a close call, a stomp or a slam or hit that smashed rocks.
-  if ((s.bestCombo ?? 0) > nearMisses + stomps + s.rocksDestroyed) {
-    return "best_combo is higher than the close calls, stomps and rocks behind it";
+  // Every combo step is a caught drop, a stomp, or a slam or pound that smashed rocks.
+  if ((s.bestCombo ?? 0) > s.dropsCollected + stomps + s.rocksDestroyed) {
+    return "best_combo is higher than the drops, stomps and rocks behind it";
   }
   const earnable =
     secondsPlayed +
     s.rocksDestroyed * MAX_POINTS_PER_ROCK +
-    nearMisses * MAX_POINTS_PER_NEAR_MISS +
     stomps * MAX_POINTS_PER_STOMP +
     SCORE_SLACK;
   if (s.score > earnable) {
@@ -309,7 +300,6 @@ export const submit = onCall(CALLABLE_OPTIONS, async (request) => {
       // Optional: stored only when the client sent them.
       ...(s.input !== null ? { input: s.input } : {}),
       ...(s.fieldWidth !== null ? { field_width: s.fieldWidth } : {}),
-      ...(s.nearMisses !== null ? { near_misses: s.nearMisses } : {}),
       ...(s.bestCombo !== null ? { best_combo: s.bestCombo } : {}),
       ...(s.stomps !== null ? { stomps: s.stomps } : {}),
       created_at: FieldValue.serverTimestamp(),

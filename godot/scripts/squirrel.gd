@@ -58,7 +58,8 @@ func hitbox() -> Rect2:
 
 
 ## Starts digging up at [param at_x]; it gets a little faster every month.
-func emerge(at_x: float, month: int) -> void:
+## [param speed_factor] slows it down (the Squirrel Bane skill).
+func emerge(at_x: float, month: int, speed_factor := 1.0) -> void:
 	state = State.EMERGING
 	x = at_x
 	_burrow_x = at_x
@@ -66,7 +67,7 @@ func emerge(at_x: float, month: int) -> void:
 	velocity_x = 0.0
 	dizzy = false
 	_timer = EMERGE_TIME
-	speed = minf(MAX_SPEED, BASE_SPEED + SPEED_PER_MONTH * maxi(0, month - 2))
+	speed = minf(MAX_SPEED, BASE_SPEED + SPEED_PER_MONTH * maxi(0, month - 2)) * speed_factor
 	position = Vector2(x, Consts.GROUND_Y)
 	reset_physics_interpolation()
 	queue_redraw()

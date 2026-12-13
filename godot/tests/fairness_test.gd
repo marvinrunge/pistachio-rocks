@@ -369,13 +369,13 @@ func _check_frame_rates() -> void:
 			printerr(text)
 			continue
 		var result: Dictionary = results[fps]
-		print("%d fps: score %s, month %d, rocks %d, drops %d, revives %d, jump %.4f px, close calls %d, best combo %d, stomps %d, dashes %d" % [
+		print("%d fps: score %s, month %d, rocks %d, drops %d, revives %d, jump %.4f px, best combo %d, stomps %d, dashes %d" % [
 			fps, result["score"], int(result["month"]), int(result["rocks"]), int(result["drops"]),
-			int(result["revives"]), float(result["jump"]), int(result["near_misses"]),
-			int(result["best_combo"]), int(result["stomps"]), int(result["dashes"])])
+			int(result["revives"]), float(result["jump"]), int(result["best_combo"]), int(result["stomps"]),
+			int(result["dashes"])])
 		_expect(int(result["month"]) >= 7, "%d fps: the replay reaches month 7" % fps)
 		_expect(int(result["rocks"]) > 0 and int(result["drops"]) > 0, "%d fps: the replay smashes rocks and drinks" % fps)
-		_expect(int(result["near_misses"]) > 0 and int(result["dashes"]) > 0, "%d fps: the replay has close calls and dashes" % fps)
+		_expect(int(result["best_combo"]) > 0 and int(result["dashes"]) > 0, "%d fps: the replay has combos and dashes" % fps)
 		_expect(absf(float(result["jump"]) - JUMP_HEIGHT) < 0.01,
 			"%d fps: a jump is %.0f px high (got %.4f)" % [fps, JUMP_HEIGHT, float(result["jump"])])
 	if results.size() == FRAME_RATES.size():
@@ -440,7 +440,7 @@ class ReplayDriver extends Node:
 		_press("jump", _step % 53 == 0)
 		# The ability key, as the input handler would pass it on.
 		if _step % 151 == 75:
-			if game.ability_cooldown <= 0.0:
+			if game.ability_ready():
 				dashes += 1
 			game._ability_pending = true
 		_step += 1
@@ -467,7 +467,7 @@ class ReplayDriver extends Node:
 			player.health, player.position, player.velocity, player.is_naked, player.is_half_shell,
 			game.acquired_skills.map(func(skill): return skill["id"]),
 			elements, game.rng.state, _highest,
-			game.combo, game.best_combo, game.near_misses, game.stomps, game.ability_cooldown,
+			game.combo, game.best_combo, game.stomps, game.ability_cooldown, game.ability_charges,
 			game.current_mutator, game._squirrel.state, game._squirrel.x,
 		]
 		return {
@@ -478,7 +478,6 @@ class ReplayDriver extends Node:
 			"drops": game.drops_collected,
 			"revives": game.revives,
 			"jump": _highest,
-			"near_misses": game.near_misses,
 			"best_combo": game.best_combo,
 			"stomps": game.stomps,
 			"dashes": dashes,

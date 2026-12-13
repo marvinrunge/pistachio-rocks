@@ -54,8 +54,8 @@ func _check_api() -> void:
 		_expect(str(posted["entry"].get("character_id", "")) == "walnut", "the entry keeps the nut")
 		_expect(str(posted["entry"].get("input", "")) == "touch", "the entry keeps the input method")
 		_expect(int(posted["entry"].get("field_width", 0)) == 1250, "the entry keeps the field width")
-		_expect(int(posted["entry"].get("near_misses", 0)) == 4 and int(posted["entry"].get("best_combo", 0)) == 5
-			and int(posted["entry"].get("stomps", 0)) == 1, "the entry keeps close calls, best combo and stomps")
+		_expect(int(posted["entry"].get("best_combo", 0)) == 5 and int(posted["entry"].get("stomps", 0)) == 1,
+			"the entry keeps the best combo and stomps")
 		var listed: Dictionary = await _leaderboard.fetch_scores(50)
 		_expect(listed["ok"], "scores can be fetched")
 		var ids: Array = listed.get("entries", []).map(func(entry): return str(entry.get("id", "")))
@@ -216,7 +216,6 @@ func _stats(score: int, character_id: String) -> Dictionary:
 		"version": Consts.GAME_VERSION,
 		"input": "touch",
 		"field_width": 1250,
-		"near_misses": 4,
 		"best_combo": 5,
 		"stomps": 1,
 	}

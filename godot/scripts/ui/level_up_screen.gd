@@ -11,6 +11,7 @@ const INPUT_GRACE := 0.6
 
 var _stats: NutStats
 var _photosynthesis_level := 0
+var _ability_state: Dictionary = {}
 ## The cards are built once and filled anew each month: building them each
 ## time held up the first frame of the screen on slow TV sticks.
 var _pool: Array[Button] = []
@@ -45,9 +46,10 @@ func fit(room: Vector2) -> void:
 	_cards.add_theme_constant_override("separation", 12 if _cards.vertical else 20)
 
 
-## `forecast` is `game.gd`'s forecast of the next month, if it has one.
+## `forecast` is `game.gd`'s forecast of the next month, if it has one, and
+## `ability_state` its [code]ability_state()[/code] for the ability skills.
 func present(month_counter: int, choices: Array, stats: NutStats = null, photosynthesis_level := 0,
-		forecast: Dictionary = {}) -> void:
+		forecast: Dictionary = {}, ability_state: Dictionary = {}) -> void:
 	%Title.text = "Month %d survived!" % month_counter
 	_forecast.visible = not forecast.is_empty()
 	if not forecast.is_empty():
@@ -57,6 +59,7 @@ func present(month_counter: int, choices: Array, stats: NutStats = null, photosy
 		text.add_theme_color_override("font_color", forecast["color"])
 	_stats = stats
 	_photosynthesis_level = photosynthesis_level
+	_ability_state = ability_state
 	_shown += 1
 	var shown := _shown
 	var buttons: Array[Button] = []
@@ -104,6 +107,12 @@ func _build_card() -> Button:
 	icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	column.add_child(icon)
 
+	# Marks a trade-off: something good for something bad.
+	var tag := Ui.label("TRADE-OFF", 13, Color8(253, 186, 116))
+	tag.name = "Tag"
+	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(tag)
+
 	var title := Ui.label("", 22)
 	title.name = "Title"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -135,5 +144,8 @@ func _fill_card(card: Button, skill: Dictionary) -> void:
 	var title: Label = column.get_node("Title")
 	title.text = skill["title"]
 	title.add_theme_color_override("font_color", accent)
-	(column.get_node("Description") as Label).text = Skills.describe(skill, _stats, _photosynthesis_level)
+	var tradeoff: bool = skill.get("tradeoff", false)
+	(column.get_node("Tag") as Label).visible = tradeoff
+	(column.get_node("Description") as Label).text = Skills.describe(skill, _stats, _photosynthesis_level, _ability_state)
+	(column.get_node("Hint") as Label).text = "Take the deal" if tradeoff else "Take it"
 	(column.get_node("Hint") as Label).add_theme_color_override("font_color", accent.lightened(0.3))

@@ -28,7 +28,57 @@ const PERMANENT_POOL := [
 		"color": Color("22d3ee"),
 		"icon": "rain_cloud",
 	},
+	{
+		"id": "quickWits",
+		"title": "Quick Wits",
+		"description": "Your ability recharges 15% faster. Stacks up to 60%.",
+		"color": Color("a78bfa"),
+		"icon": "quick_wits",
+	},
+	{
+		"id": "abilityBoost",
+		"title": "Ability Boost",
+		"description": "Your ability lasts, reaches or does 30% more. Stacks 3 times.",
+		"color": Color("f472b6"),
+		"icon": "ability_boost",
+	},
+	# Trade-offs: something good for something bad.
+	{
+		"id": "giantShell",
+		"title": "Giant Shell",
+		"description": "+60% max Shell HP\n− 25% bigger and 10% slower",
+		"color": Color("f97316"),
+		"icon": "giant_shell",
+		"tradeoff": true,
+	},
+	{
+		"id": "tinySeed",
+		"title": "Tiny Nut",
+		"description": "25% smaller\n− 35% less max Shell HP",
+		"color": Color("f97316"),
+		"icon": "tiny_nut",
+		"tradeoff": true,
+	},
+	{
+		"id": "rockCrusher",
+		"title": "Rock Crusher",
+		"description": "Double points per rock\n− and double damage",
+		"color": Color("f97316"),
+		"icon": "rock_crusher",
+		"tradeoff": true,
+	},
+	{
+		"id": "boulderSeason",
+		"title": "Boulder Season",
+		"description": "40% fewer rocks, worth more\n− 50% bigger, hit harder",
+		"color": Color("f97316"),
+		"icon": "boulder",
+		"tradeoff": true,
+	},
 ]
+
+## The plain stat skills; every offer in a normal month has at least one.
+const CLASSICS := ["shellFortification", "increasedAgility", "soothingRains"]
 
 const EVENT_POOL := [
 	{
@@ -52,6 +102,20 @@ const EVENT_POOL := [
 		"color": Color("facc15"),
 		"icon": "flame",
 	},
+	{
+		"id": "squirrelBane",
+		"title": "Squirrel Bane",
+		"description": "Stomping a squirrel scores double, and squirrels run 15% slower.",
+		"color": Color("fb923c"),
+		"icon": "squirrel_bane",
+	},
+	{
+		"id": "lightningSense",
+		"title": "Lightning Sense",
+		"description": "Every lightning bolt warns 0.3 s longer, aimed ones too.",
+		"color": Color("93c5fd"),
+		"icon": "lightning_sense",
+	},
 ]
 
 const YEARLY_POOL := [
@@ -69,7 +133,21 @@ const YEARLY_POOL := [
 		"color": Color("fbbf24"),
 		"icon": "sparkle",
 	},
+	{
+		"id": "overcharge",
+		"title": "Overcharge",
+		"description": "Your ability holds two charges: use it twice in a row.",
+		"color": Color("4ade80"),
+		"icon": "overcharge",
+	},
 ]
+
+## Skills that only work once a run; they are not offered again.
+const ONCE := [
+	"overcharge", "squirrelBane", "lightningSense", "giantShell", "tinySeed", "rockCrusher", "boulderSeason",
+]
+## Skills that rule each other out.
+const EXCLUSIVE := [["giantShell", "tinySeed"]]
 
 ## Skills offered at the end of a month.
 const CHOICE_COUNT := 3
@@ -80,13 +158,60 @@ const AGILITY_BONUS := 0.3
 const WATER_AFFINITY_BONUS := 0.5
 ## Share of the maximum shell HP regenerated per second and stack.
 const PHOTOSYNTHESIS_RATE := 0.05
+## Quick Wits takes this share off the recharge time per stack, down to
+## [constant MIN_RECHARGE] of it.
+const QUICK_WITS_BONUS := 0.15
+const MIN_RECHARGE := 0.4
+## Giant Shell: shell HP (share of the nut's base), size and top speed.
+const GIANT_HEALTH := 0.6
+const GIANT_SIZE := 1.25
+const GIANT_SPEED := -0.1
+## Tiny Nut: size and shell HP (share of the nut's base).
+const TINY_SIZE := 0.75
+const TINY_HEALTH := -0.35
+## Rock Crusher: points and damage of the rocks that hit the nut.
+const CRUSHER_FACTOR := 2
+## Boulder Season: share of the rocks that still fall, and their size.
+const BOULDER_RATE := 0.6
+const BOULDER_SIZE := 1.5
 
 ## Description with the concrete numbers for the nut that is playing, e.g.
 ## "+7.5 max Shell HP / 30 » 37.5". Falls back to the generic text.
-static func describe(skill: Dictionary, stats: NutStats, photosynthesis_level := 0) -> String:
+## `ability_state` is `game.gd`'s [code]ability_state()[/code]: the nut's
+## ability, the share of its recharge time left after Quick Wits and the stacks
+## of Ability Boost.
+static func describe(skill: Dictionary, stats: NutStats, photosynthesis_level := 0,
+		ability_state := {}) -> String:
+	if not ability_state.is_empty():
+		var ability: Dictionary = ability_state["ability"]
+		var recharge: float = ability_state["recharge"]
+		match skill["id"]:
+			"quickWits":
+				var cooldown := float(ability["cooldown"])
+				var after := maxf(MIN_RECHARGE, recharge - QUICK_WITS_BONUS)
+				return "%s recharges %d%% faster\n%s s » %s s" % [
+					ability["name"], roundi((recharge - after) * 100.0),
+					Ui.number(snappedf(cooldown * recharge, 0.1)), Ui.number(snappedf(cooldown * after, 0.1)),
+				]
+			"overcharge":
+				return "%s holds two charges: use it twice in a row." % ability["name"]
+			"abilityBoost":
+				return Abilities.boost_text(ability, int(ability_state["power"]))
 	if stats == null:
 		return skill["description"]
 	match skill["id"]:
+		"giantShell":
+			var health := stats.value("health")
+			var slower := roundi(-stats.gain("speed", GIANT_SPEED) / stats.value("speed") * 100.0)
+			return "+%s max Shell HP (%s » %s)\n− 25%% bigger, %d%% slower" % [
+				Ui.number(stats.gain("health", GIANT_HEALTH)), Ui.number(health),
+				Ui.number(health + stats.gain("health", GIANT_HEALTH)), slower,
+			]
+		"tinySeed":
+			var health := stats.value("health")
+			var after := maxf(1.0, health + stats.gain("health", TINY_HEALTH))
+			return "25%% smaller\n− %s max Shell HP (%s » %s)" % [
+				Ui.number(health - after), Ui.number(health), Ui.number(after)]
 		"shellFortification":
 			return _change_text("max Shell HP", stats, "health", FORTIFICATION_BONUS)
 		"increasedAgility":
@@ -124,23 +249,44 @@ static func get_by_id(id: String) -> Dictionary:
 				return skill
 	return {}
 
+## Ids of the skills that cannot be offered any more: one-off skills already
+## taken (and the ones they rule out), and Stone Shell, Quick Wits and Ability
+## Boost at their limits.
+static func maxed(acquired: Array, block_chance: float, recharge: float, boost_power := 0) -> Array:
+	var ids := []
+	for skill in acquired:
+		var id: String = skill["id"] if skill is Dictionary else str(skill)
+		if id in ONCE and not id in ids:
+			ids.append(id)
+	if block_chance >= MAX_BLOCK_CHANCE - 0.001:
+		ids.append("blockChance")
+	if recharge <= MIN_RECHARGE + 0.001:
+		ids.append("quickWits")
+	if boost_power >= Abilities.MAX_BOOST:
+		ids.append("abilityBoost")
+	for group in EXCLUSIVE:
+		if group.any(func(id): return id in ids):
+			for id in group:
+				if not id in ids:
+					ids.append(id)
+	return ids
+
+
 ## Picks up to three skills for the level-up screen.
 ##
 ## Yearly skills are offered after every twelfth month, event skills after the
-## other event months and permanent skills for all remaining months. The game
-## passes its run generator as `rng`, so a seeded run offers the same skills.
-static func roll_choices(month_counter: int, block_chance: float, rng: RandomNumberGenerator = null) -> Array:
-	var pool: Array = []
+## other event months and permanent skills for all remaining months, always
+## with at least one plain stat skill among them. Skills in `excluded` (see
+## [method maxed]) are left out. The game passes its run generator as `rng`,
+## so a seeded run offers the same skills.
+static func roll_choices(month_counter: int, excluded: Array = [], rng: RandomNumberGenerator = null) -> Array:
+	var source: Array = PERMANENT_POOL
 	var event_just_ended := (month_counter - 1) % 3 == 2
 	if event_just_ended and month_counter > 0 and month_counter % 12 == 0:
-		pool = YEARLY_POOL.duplicate()
+		source = YEARLY_POOL
 	elif event_just_ended:
-		for skill in EVENT_POOL:
-			if skill["id"] == "blockChance" and block_chance >= MAX_BLOCK_CHANCE:
-				continue
-			pool.append(skill)
-	else:
-		pool = PERMANENT_POOL.duplicate()
+		source = EVENT_POOL
+	var pool: Array = source.filter(func(skill): return not skill["id"] in excluded)
 	if rng == null:
 		pool.shuffle()
 	else:
@@ -150,4 +296,13 @@ static func roll_choices(month_counter: int, block_chance: float, rng: RandomNum
 			var swap = pool[i]
 			pool[i] = pool[j]
 			pool[j] = swap
+	if source == PERMANENT_POOL and pool.size() > CHOICE_COUNT:
+		var offered := pool.slice(0, CHOICE_COUNT)
+		if not offered.any(func(skill): return skill["id"] in CLASSICS):
+			for i in range(CHOICE_COUNT, pool.size()):
+				if pool[i]["id"] in CLASSICS:
+					var swap = pool[CHOICE_COUNT - 1]
+					pool[CHOICE_COUNT - 1] = pool[i]
+					pool[i] = swap
+					break
 	return pool.slice(0, CHOICE_COUNT)

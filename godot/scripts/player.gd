@@ -25,6 +25,8 @@ var dash_time := 0.0
 var curled := false
 ## The raised cap of the Cap Shield.
 var cap_shield := false
+## Size against the nut's normal size (Giant Shell, Tiny Nut).
+var size_scale := 1.0
 var _ice_style: StyleBoxFlat
 
 var _seed_texture: Texture2D
@@ -48,11 +50,20 @@ func set_character(id: String) -> void:
 
 
 func shelled_size() -> Vector2:
-	return Characters.shelled_size(character)
+	return Characters.shelled_size(character) * size_scale
 
 
 func naked_size() -> Vector2:
-	return Characters.naked_size(character)
+	return Characters.naked_size(character) * size_scale
+
+
+## Grows or shrinks the nut (Giant Shell, Tiny Nut), standing on the same spot.
+func set_size_scale(value: float) -> void:
+	var feet := Vector2(position.x + shelled_size().x * 0.5, position.y + shelled_size().y)
+	size_scale = value
+	position = feet - Vector2(shelled_size().x * 0.5, shelled_size().y)
+	reset_physics_interpolation()
+	queue_redraw()
 
 
 ## Current collision rectangle in canvas space.
@@ -86,6 +97,7 @@ func reset(character_id: String, start_x: float, start_health: float, start_max_
 	dash_time = 0.0
 	curled = false
 	cap_shield = false
+	size_scale = 1.0
 	velocity = Vector2.ZERO
 	_debris.clear()
 	_reform_progress = -1.0

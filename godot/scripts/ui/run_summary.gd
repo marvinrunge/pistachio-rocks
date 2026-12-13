@@ -35,7 +35,6 @@ static func build(stats: Dictionary) -> VBoxContainer:
 		rows.append(["Field width", "%d px" % field_width])
 	# Since 0.6.0.
 	if stats.has("best_combo"):
-		rows.append(["Close calls", str(int(stats.get("near_misses", 0)))])
 		rows.append(["Best combo", str(int(stats.get("best_combo", 0)))])
 		rows.append(["Squirrels", "%d stomped" % int(stats.get("stomps", 0))])
 	var daily := str(stats.get("daily", ""))

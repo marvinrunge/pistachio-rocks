@@ -110,11 +110,10 @@ func _check_leaderboard_offline() -> void:
 	_expect(payload["input"] == "gamepad" and payload["field_width"] == 1250, "payload carries input and field width")
 	var unknown: Dictionary = leaderboard.run_payload({"input": "", "field_width": 0}, "Nut")
 	_expect(not unknown.has("input") and not unknown.has("field_width"), "unknown input and width are left out")
-	_expect(not unknown.has("near_misses") and not unknown.has("best_combo") and not unknown.has("stomps"),
-		"a payload without combo stats leaves them out")
-	var combo: Dictionary = leaderboard.run_payload({"near_misses": 12, "best_combo": 7.0, "stomps": 2}, "Nut")
-	_expect(combo["near_misses"] == 12 and combo["best_combo"] is int and combo["best_combo"] == 7 and combo["stomps"] == 2,
-		"payload carries close calls, best combo and stomps")
+	_expect(not unknown.has("best_combo") and not unknown.has("stomps"), "a payload without combo stats leaves them out")
+	var combo: Dictionary = leaderboard.run_payload({"best_combo": 7.0, "stomps": 2}, "Nut")
+	_expect(combo["best_combo"] is int and combo["best_combo"] == 7 and combo["stomps"] == 2 and not combo.has("near_misses"),
+		"payload carries the best combo and stomps")
 	# The world tab explains that the leaderboard is off instead of hanging.
 	var screen := _main.get_node("%HighScoresScreen")
 	_main._set_screen(_main.Screen.HIGH_SCORES)
@@ -451,7 +450,7 @@ func _bot_step() -> void:
 			useful = not player.is_on_ground()
 		"milk":
 			useful = player.health < player.max_health
-	if useful and _game.ability_cooldown <= 0.0 and randf() < 0.02:
+	if useful and _game.ability_ready() and randf() < 0.02:
 		var press := InputEventAction.new()
 		press.action = "ability"
 		press.pressed = true
@@ -479,7 +478,7 @@ func _check_invariants(context: String) -> void:
 		_events_seen[_game.current_event] = true
 	if _game.current_mutator != "":
 		_mutators_seen[_game.current_mutator] = true
-	if _game.ability_cooldown > 0.0:
+	if _game.ability_charges < _game.ability_max_charges:
 		_abilities_used[_game.ability["id"]] = true
 	if _game._squirrel.state == _game._squirrel.State.EMERGING and _game._squirrel._timer >= _game._squirrel.EMERGE_TIME - 1.0 / FPS:
 		_squirrels_seen += 1
@@ -487,7 +486,9 @@ func _check_invariants(context: String) -> void:
 	if player.health < player.max_health:
 		_damaged[_game.character_id] = true
 	_expect(_game.combo >= 0 and _game.best_combo >= _game.combo, "%s: the best combo is at least the combo" % context)
-	_expect(_game.ability_cooldown <= float(_game.ability["cooldown"]), "%s: the cooldown stays within its length" % context)
+	_expect(_game.ability_cooldown <= _game.recharge_time() + 0.001, "%s: the recharge stays within its length" % context)
+	_expect(_game.ability_charges >= 0 and _game.ability_charges <= _game.ability_max_charges, "%s: charges stay in range" % context)
+	_expect(player.position.y + player.shelled_size().y <= Consts.GROUND_Y + 0.5, "%s: the nut never sinks into the ground" % context)
 	_expect(_game.current_event == "" or not _game._squirrel.is_active(), "%s: no squirrels during an event" % context)
 	_expect(_game.current_event == "" or _game.current_mutator == "", "%s: no odd weather during an event" % context)
 	var health: float = player.health

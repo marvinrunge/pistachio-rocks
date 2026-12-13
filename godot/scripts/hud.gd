@@ -345,14 +345,20 @@ func _refresh_ability(game: Node) -> void:
 		_ability_id = ability["id"]
 		(chip.get_child(0) as TextureRect).texture = Ui.icon(ability["icon"])
 	var text: Label = chip.get_node("Text")
+	# With Overcharge: how many charges are ready, and the next one's countdown.
+	var charges := ""
+	if game.ability_max_charges > 1:
+		charges = " x%d" % game.ability_charges
+		if game.ability_charges < game.ability_max_charges:
+			charges += " (%ds)" % ceili(game.ability_cooldown)
 	if game.ability_active():
-		text.text = ability["name"]
+		text.text = ability["name"] + charges
 		text.add_theme_color_override("font_color", ABILITY_ACTIVE)
-	elif game.ability_cooldown > 0.0:
+	elif game.ability_charges <= 0:
 		text.text = "%ds" % ceili(game.ability_cooldown)
 		text.add_theme_color_override("font_color", ABILITY_WAIT)
 	else:
-		text.text = ability["name"]
+		text.text = ability["name"] + charges
 		text.add_theme_color_override("font_color", ABILITY_READY)
 
 

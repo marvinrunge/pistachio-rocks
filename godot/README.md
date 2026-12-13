@@ -45,12 +45,12 @@ Start with `-- --tv` to try TV mode on a computer. See
 
 Since 0.6.0 a run is more than dodging:
 
-- **Close calls and combos.** A rock that lands within 16 px of the nut without
-  touching it is a *close call* worth 3 points. Close calls, stomped squirrels and
-  every Seismic Slam or Ground Pound that smashes rocks add a step to the combo. At 5, 10, 20 and 35
-  steps all points from rocks, slams, stomps and close calls count ×2, ×3, ×4 and
-  ×5 (survival time does not). Any damage ends the combo; the HUD shows it under the
-  score, and the run summary the best one.
+- **Combos.** Every caught water drop or snowflake, every stomped squirrel and every
+  Seismic Slam or Ground Pound that smashes rocks adds a step to the combo. At 5, 10,
+  20 and 35 steps all points from rocks, slams and stomps count ×2, ×3, ×4 and ×5
+  (survival time does not). Any damage ends the combo, but the rock that ends it still
+  counts with the full multiplier: build the combo up, then cash it in on a big rock.
+  The HUD shows the combo under the score, and the run summary the best one.
 - **Abilities.** Every nut has an ability on Down (`scripts/abilities.gd`). It
   recharges after use, and the first chip in the HUD shows when it is ready.
 
@@ -246,6 +246,32 @@ The gap between strong and weak nuts therefore stays the same for the whole run:
 Soothing Rains, Stone Shell, Phoenix Kernel and Golden Touch add fixed amounts.
 The level-up cards show the exact numbers for the nut you are playing.
 
+### Ability, hazard and trade-off cards
+
+Since 0.6.0 more cards come up (`scripts/skills.gd`). Normal months offer three cards from
+the stat skills, the ability cards and the trade-offs, always with at least one of Shell
+Fortification, Increased Agility and Soothing Rains among them. The offer follows the run
+seed, so the Daily Challenge offers everyone the same cards.
+
+| Card | When | Effect |
+| :-- | :-- | :-- |
+| Quick Wits | normal months, stacks to −60 % | the ability recharges 15 % faster |
+| Ability Boost | normal months, 3 stacks | +30 % of the ability's main value: Dash distance, Spike Ball / Slow Motion / Cap Shield / Water Magnet time (and the magnet's range), Ground Pound reach, Double Jump height, Coconut Milk healing |
+| Overcharge | yearly, once | the ability holds two charges, which come back one at a time |
+| Squirrel Bane | after events, once | stomps score double, squirrels run 15 % slower |
+| Lightning Sense | after events, once | every bolt warns 0.3 s longer, aimed lightning too |
+
+**Trade-offs** are marked on their card and are taken once a run:
+
+| Card | Good | Bad |
+| :-- | :-- | :-- |
+| Giant Shell | +60 % of the nut's base shell HP | 25 % bigger, −10 % of its base top speed |
+| Tiny Nut | 25 % smaller, easier to dodge | −35 % of its base shell HP |
+| Rock Crusher | rocks smashed with the shell score double | and do double damage |
+| Boulder Season | 40 % fewer rocks, each worth more | 50 % bigger, so they hit harder |
+
+Giant Shell and Tiny Nut rule each other out.
+
 ## Layout
 
 ```
@@ -304,12 +330,13 @@ Your local save file is restored afterwards. CI runs the test on every change
 (`.github/workflows/test.yml`) and also fails on any `SCRIPT ERROR` in the log.
 
 The features test steps the simulation by hand and checks the mechanics of
-*Playing for points* one at a time: close calls and the combo steps, a squirrel's
+*Playing for points* one at a time: drop combos and the combo steps, a squirrel's
 distance, chase, bite and stomp, aimed lightning striking where its marker stopped,
 each nut's ability and its recharge, the ability keys and the swipe down, odd weather
 (only in quiet months, about half of them, fixed by the seed, and what each kind does),
 the forecast and weather report, the Daily Challenge (seed, nut, board name, best of
-the day, the start screen button) and that rocks do not depend on the water.
+the day, the start screen button) and that rocks do not depend on the water. It also
+checks every new skill card and the rules for offering them.
 
 The focus test opens every screen in a landscape and a wide window and on a phone
 held sideways and upright. It focuses each control that keyboard and gamepad players
@@ -339,7 +366,7 @@ The fairness test checks the points of *Fair on every screen* in the classic win
 
 It then starts itself again with `--fixed-fps` 30, 60 and 144 and plays the same
 seeded, scripted run of seven months, ability presses included. Every result has to
-match to the bit, close calls, combos and squirrels too.
+match to the bit, combos, charges and squirrels too.
 
 ## World leaderboard
 
@@ -354,7 +381,7 @@ every call fails after 10 seconds and the game carries on with its local scores.
 The high scores screen has a *This device*, a *World* and a *Daily* tab. The world list is
 per game version (`GAME_VERSION`), like the local one. The Daily tab shows the board of
 today's Daily Challenge, `<GAME_VERSION>-daily-<yyyymmdd>`, which the server opens on that
-UTC day only. Runs also send their close calls, best combo and stomps, which the server
+UTC day only. Runs also send their best combo and stomps, which the server
 needs to check scores a combo multiplied (see
 [the API](../docs/RELEASING.md#api)).
 

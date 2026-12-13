@@ -12,8 +12,8 @@ extends Node2D
 ## that width is as busy as the classic 800 x 700 window. What hunts the nut
 ## (squirrels, aimed lightning) appears at a set distance from it instead.
 ##
-## Beyond surviving: near misses build a combo that multiplies the points of
-## rocks, slams and stomps, every nut has an active ability on the Down key,
+## Beyond surviving: catching drops builds a combo that multiplies the points
+## of rocks, slams and stomps, every nut has an active ability on the Down key,
 ## quiet months may bring odd weather (see `Mutators`), and a Daily Challenge
 ## plays a run that is the same for everyone (see `Daily`).
 
@@ -34,13 +34,10 @@ const LIGHTNING_FLASH := 0.35
 const SLAM_REACH := Consts.GAME_WIDTH
 ## Points per rock a Seismic Slam smashes.
 const SLAM_POINTS := 10
-## A rock that lands this close beside the nut (gap between the two
-## hitboxes, in pixels) is a near miss: points and one more combo step.
-const NEAR_MISS_GAP := 16.0
-const NEAR_MISS_POINTS := 3
 ## Combo counts at which the multiplier steps up to x2, x3, x4 and x5.
 const COMBO_STEPS := [5, 10, 20, 35]
-## Points for landing on a squirrel, and how high the nut bounces off it.
+## Points for landing on a squirrel (twice as many with Squirrel Bane), and
+## how high the nut bounces off it.
 const STOMP_POINTS := 25
 const STOMP_BOUNCE := 420.0
 ## How far the nut's feet may sink into a squirrel and still count as landing on it.
@@ -61,6 +58,10 @@ const HUNTER_LOCK := 0.7
 const HUNTER_SPEED := 240.0
 const HUNTER_WIDTH := 56.0
 const HUNTER_INTERVAL := Vector2(3.5, 6.0)
+## Lightning Sense: every bolt warns this much longer, aimed ones included.
+const LIGHTNING_SENSE_BONUS := 0.3
+## Squirrel Bane: squirrels run at this share of their speed.
+const SQUIRREL_BANE_SPEED := 0.85
 ## Input kinds reported with a run, see [method input_kind].
 const INPUT_KINDS := ["keyboard", "gamepad", "touch"]
 ## The reported field width is rounded to this many pixels.
@@ -107,17 +108,28 @@ var current_mutator := ""
 var daily_date := ""
 
 # --- Combo ---
-## Near misses, stomps and slams in a row without taking damage.
+## Drops caught, stomps, slams and pounds in a row without taking damage.
 var combo := 0
 var best_combo := 0
-var near_misses := 0
 var stomps := 0
 
 # --- Ability (see `Abilities`) ---
 var ability: Dictionary = Abilities.LIST[0]
-## Seconds until the ability can be used again, and seconds it still lasts.
+## Charges ready to use (two with Overcharge), seconds until the next charge
+## is back, and seconds the ability still lasts.
+var ability_charges := 1
+var ability_max_charges := 1
 var ability_cooldown := 0.0
 var ability_time := 0.0
+## Share of the recharge time left after Quick Wits, and stacks of Ability Boost.
+var ability_recharge := 1.0
+var ability_power := 0
+
+# --- One-off skills (see `Skills`) ---
+var squirrel_bane := false
+var lightning_sense := false
+var rock_crusher := false
+var boulder_season := false
 
 # --- Player stats ---
 var max_health := Consts.INITIAL_MAX_HEALTH
@@ -328,11 +340,18 @@ func start_run(id: String, run_seed := -1, daily := "") -> void:
 	current_mutator = ""
 	combo = 0
 	best_combo = 0
-	near_misses = 0
 	stomps = 0
 	ability = Abilities.for_character(id)
+	ability_charges = 1
+	ability_max_charges = 1
 	ability_cooldown = 0.0
 	ability_time = 0.0
+	ability_recharge = 1.0
+	ability_power = 0
+	squirrel_bane = false
+	lightning_sense = false
+	rock_crusher = false
+	boulder_season = false
 
 	stats = NutStats.new(character)
 	max_health = stats.value("health")
@@ -371,6 +390,7 @@ func start_run(id: String, run_seed := -1, daily := "") -> void:
 	particles.clear()
 	floating_text.clear()
 	weather.clear()
+	weather.warning_bonus = 0.0
 	fountains.clear()
 	_fog.clear()
 	_squirrel.vanish()
@@ -411,6 +431,35 @@ func apply_skill(skill: Dictionary) -> void:
 			photosynthesis_level += 1
 		"goldenTouch":
 			golden_touch_chance += Consts.GOLDEN_TOUCH_CHANCE_INCREASE
+		"quickWits":
+			ability_recharge = maxf(Skills.MIN_RECHARGE, ability_recharge - Skills.QUICK_WITS_BONUS)
+			ability_cooldown = minf(ability_cooldown, recharge_time())
+		"overcharge":
+			ability_max_charges = 2
+		"squirrelBane":
+			squirrel_bane = true
+		"lightningSense":
+			lightning_sense = true
+			weather.warning_bonus = LIGHTNING_SENSE_BONUS
+		"abilityBoost":
+			ability_power = mini(ability_power + 1, Abilities.MAX_BOOST)
+		"giantShell":
+			stats.add_bonus("health", Skills.GIANT_HEALTH)
+			stats.add_bonus("speed", Skills.GIANT_SPEED)
+			max_health = stats.value("health")
+			max_speed = stats.value("speed")
+			player.max_health = max_health
+			player.set_size_scale(Skills.GIANT_SIZE)
+		"tinySeed":
+			stats.add_bonus("health", Skills.TINY_HEALTH)
+			max_health = maxf(1.0, stats.value("health"))
+			player.max_health = max_health
+			player.health = minf(player.health, max_health)
+			player.set_size_scale(Skills.TINY_SIZE)
+		"rockCrusher":
+			rock_crusher = true
+		"boulderSeason":
+			boulder_season = true
 
 	month_counter += 1
 	time_in_month = 0.0
@@ -636,7 +685,8 @@ func _ground_pound() -> void:
 		_shake_timer = 0.6
 		_shake_strength = 3.0
 	particles.spawn_dust(Vector2(player.center().x, Consts.GROUND_Y), 14, 90.0)
-	if _smash_rocks(slam_window(player.center().x, _game_width, Abilities.POUND_REACH)) > 0:
+	var reach := Abilities.POUND_REACH * Abilities.boost(ability_power)
+	if _smash_rocks(slam_window(player.center().x, _game_width, reach)) > 0:
 		_add_combo()
 
 
@@ -710,9 +760,15 @@ func _break_combo() -> void:
 # --- Ability -----------------------------------------------------------------
 
 
-## Counts the ability down and uses it when Down was pressed.
+## Recharges the ability one charge at a time and uses it when Down was
+## pressed.
 func _update_ability(delta: float) -> void:
-	ability_cooldown = maxf(0.0, ability_cooldown - delta)
+	if ability_charges < ability_max_charges:
+		ability_cooldown = maxf(0.0, ability_cooldown - delta)
+		if ability_cooldown <= 0.0:
+			ability_charges += 1
+			if ability_charges < ability_max_charges:
+				ability_cooldown = recharge_time()
 	if ability_time > 0.0:
 		ability_time = maxf(0.0, ability_time - delta)
 		if ability_time <= 0.0:
@@ -720,9 +776,32 @@ func _update_ability(delta: float) -> void:
 	var pressed := _ability_pending or _swipe_ability_pending
 	_ability_pending = false
 	_swipe_ability_pending = false
-	if pressed and ability_cooldown <= 0.0 and _use_ability():
-		ability_cooldown = float(ability["cooldown"])
-		ability_time = float(ability["duration"])
+	if pressed and ability_ready() and _use_ability():
+		ability_charges -= 1
+		if ability_cooldown <= 0.0:
+			ability_cooldown = recharge_time()
+		ability_time = ability_duration()
+
+
+## Whether Down would use the ability now: a charge is ready and the last use
+## is over.
+func ability_ready() -> bool:
+	return ability_charges > 0 and ability_time <= 0.0
+
+
+## Seconds one charge takes to come back, after Quick Wits.
+func recharge_time() -> float:
+	return float(ability["cooldown"]) * ability_recharge
+
+
+## How long the ability lasts, after Ability Boost.
+func ability_duration() -> float:
+	return float(ability["duration"]) * Abilities.boost(ability_power)
+
+
+## The ability and the skills that change it, for the skill cards.
+func ability_state() -> Dictionary:
+	return {"ability": ability, "recharge": ability_recharge, "power": ability_power}
 
 
 ## Carries out the nut's ability. Returns false if it would do nothing right
@@ -732,7 +811,7 @@ func _use_ability() -> bool:
 	match ability["id"]:
 		"dash":
 			player.velocity.x = _facing * Abilities.DASH_SPEED
-			player.dash_time = float(ability["duration"])
+			player.dash_time = ability_duration()
 			Sfx.play_dash()
 			for i in 3:
 				particles.spawn_streak(player.center() + Vector2(0, (i - 1) * 10.0),
@@ -752,7 +831,8 @@ func _use_ability() -> bool:
 		"doubleJump":
 			if player.is_on_ground():
 				return false
-			player.velocity.y = -Abilities.DOUBLE_JUMP_STRENGTH
+			# Ability Boost makes it this much higher: height grows with speed².
+			player.velocity.y = -Abilities.DOUBLE_JUMP_STRENGTH * sqrt(Abilities.boost(ability_power))
 			Sfx.play_jump()
 			particles.spawn_dust(Vector2(player.center().x, player.hitbox().end.y), 8, 50.0)
 		"slow":
@@ -763,7 +843,7 @@ func _use_ability() -> bool:
 		"milk":
 			if player.health >= max_health:
 				return false
-			var amount := snappedf(max_health * Abilities.MILK_HEAL, 0.1)
+			var amount := snappedf(max_health * Abilities.MILK_HEAL * Abilities.boost(ability_power), 0.1)
 			Sfx.play_water_collect()
 			particles.spawn_water_splash(player.center())
 			floating_text.add("+%s" % _format_number(amount), _player_label_anchor(), Color8(240, 249, 255))
@@ -820,7 +900,7 @@ func _update_squirrel(delta: float) -> void:
 	if landed_on or player.curled:
 		stomps += 1
 		Sfx.play_stomp()
-		_award(STOMP_POINTS, body.get_center() - Vector2(0, 20))
+		_award(STOMP_POINTS * (2 if squirrel_bane else 1), body.get_center() - Vector2(0, 20))
 		_add_combo()
 		if landed_on:
 			player.velocity.y = -STOMP_BOUNCE
@@ -845,7 +925,7 @@ func _spawn_squirrel() -> void:
 	if x < margin or x > _game_width - margin:
 		# A narrow field: as far away as it gets.
 		x = margin if center > _game_width * 0.5 else _game_width - margin
-	_squirrel.emerge(x, month_counter)
+	_squirrel.emerge(x, month_counter, SQUIRREL_BANE_SPEED if squirrel_bane else 1.0)
 
 
 # --- Elements ----------------------------------------------------------------
@@ -856,8 +936,10 @@ func _spawn_squirrel() -> void:
 ##
 ## The pacing is defined for the classic 800 px field, caps included, and then
 ## multiplied by the number of 800 px stretches, so every stretch of a wide
-## screen is exactly as busy as the classic window.
-static func spawn_rates(month: int, event: String, width: float, water_interval: float, mutator := "") -> Dictionary:
+## screen is exactly as busy as the classic window. `rock_factor` thins the
+## rocks out (Boulder Season).
+static func spawn_rates(month: int, event: String, width: float, water_interval: float, mutator := "",
+		rock_factor := 1.0) -> Dictionary:
 	var rock_interval := maxf(
 		Consts.ELEMENT_SPAWN_INTERVAL * pow(0.92, month - 1), Consts.MIN_ELEMENT_SPAWN_INTERVAL
 	)
@@ -875,13 +957,15 @@ static func spawn_rates(month: int, event: String, width: float, water_interval:
 	var rocks := stretches / rock_interval
 	if mutator == "hail":
 		rocks *= Mutators.HAIL_RATE
+	rocks *= rock_factor
 	return {"rocks": rocks, "drops": stretches / drop_interval}
 
 
 ## The timers count spawns, not seconds, and keep the remainder, so the rates
 ## stay exact whatever the width (and after a resize).
 func _spawn_elements(delta: float) -> void:
-	var rates := spawn_rates(month_counter, current_event, _game_width, water_spawn_interval, current_mutator)
+	var rates := spawn_rates(month_counter, current_event, _game_width, water_spawn_interval, current_mutator,
+		Skills.BOULDER_RATE if boulder_season else 1.0)
 	_rock_timer += delta * rates["rocks"]
 	while _rock_timer >= 1.0:
 		_rock_timer -= 1.0
@@ -909,6 +993,8 @@ func _spawn_hazard() -> void:
 		speed_multiplier = Mutators.HAIL_SPEED
 	if current_mutator == "lowGravity":
 		speed_multiplier *= Mutators.LOW_GRAVITY_FALL
+	if boulder_season:
+		size *= Skills.BOULDER_SIZE
 
 	var damage_multiplier := 1.0 + (month_counter - 1) * 0.1
 	var base_damage: int = int(round(size / 10.0))
@@ -991,7 +1077,7 @@ func _update_elements(delta: float) -> void:
 		element.advance(delta)
 		if magnet and not element.is_hazard():
 			var center: float = element.position.x + element.size * 0.5
-			if absf(center - nut_x) < Abilities.MAGNET_RANGE:
+			if absf(center - nut_x) < Abilities.MAGNET_RANGE * Abilities.boost(ability_power):
 				element.position.x += move_toward(center, nut_x, Abilities.MAGNET_SPEED * delta) - center
 		if not consumed and running and player_rect.intersects(element.hitbox()):
 			consumed = true
@@ -1009,6 +1095,8 @@ func _resolve_player_collision(element: Node2D) -> void:
 	var center: Vector2 = element.hitbox().get_center()
 	if element.is_hazard():
 		var points: int = maxi(1, int(round(element.size / 10.0)))
+		if rock_crusher:
+			points *= Skills.CRUSHER_FACTOR
 		var lucky := golden_touch_chance > 0.0 and _luck_rng.randf() < golden_touch_chance
 		var golden := lucky or current_mutator == "goldRain"
 		if golden:
@@ -1027,7 +1115,8 @@ func _resolve_player_collision(element: Node2D) -> void:
 		if player.curled:
 			# It bounces off the spikes.
 			return
-		_take_hit(float(element.damage), element.kind != ElementScript.Kind.METEOR)
+		var damage := float(element.damage) * (Skills.CRUSHER_FACTOR if rock_crusher else 1)
+		_take_hit(damage, element.kind != ElementScript.Kind.METEOR)
 		return
 
 	# Water and snow heal, snow additionally freezes the nut for a moment.
@@ -1041,6 +1130,7 @@ func _resolve_player_collision(element: Node2D) -> void:
 			heal *= 1.5
 	heal = snappedf(heal, 0.1)
 	drops_collected += 1
+	_add_combo()
 	if element.kind == ElementScript.Kind.SNOW:
 		_slow_timer = 2.0
 	floating_text.add("+%s" % _format_number(heal), _player_label_anchor(), Color8(34, 197, 94))
@@ -1053,8 +1143,6 @@ func _resolve_ground_collision(element: Node2D) -> void:
 	var center := Vector2(
 		element.position.x + element.size * 0.5, Consts.GROUND_Y - element.size * 0.5
 	)
-	if element.is_hazard() and running:
-		_check_near_miss(element)
 	if element.kind == ElementScript.Kind.METEOR:
 		Sfx.play_meteor_impact()
 		weather.add_patch(element.position.x, element.size)
@@ -1064,24 +1152,6 @@ func _resolve_ground_collision(element: Node2D) -> void:
 		particles.spawn_rock_burst(center, element.tint)
 	else:
 		particles.spawn_water_splash(Vector2(center.x, Consts.GROUND_Y))
-
-
-## A rock that lands right beside the nut, or under it while it jumps, is a
-## near miss: [constant NEAR_MISS_POINTS] and one more combo step.
-func _check_near_miss(element: Node2D) -> void:
-	var nut: Rect2 = player.hitbox()
-	var left: float = element.position.x
-	var right: float = left + element.size
-	var gap := maxf(left - nut.end.x, nut.position.x - right)
-	if gap > NEAR_MISS_GAP:
-		return
-	near_misses += 1
-	Sfx.play_near_miss()
-	_add_combo()
-	var total := NEAR_MISS_POINTS * combo_multiplier(combo)
-	score += total
-	floating_text.add("CLOSE! +%d" % total, Vector2(element.position.x + element.size * 0.5, Consts.GROUND_Y - 30.0),
-		Color8(125, 211, 252), 0.9, 17)
 
 
 func _clear_elements() -> void:
@@ -1207,7 +1277,6 @@ func _finish_run() -> void:
 		"achievements": achievements.completed_entries(),
 		"input": dominant_input(),
 		"field_width": field_width(),
-		"near_misses": near_misses,
 		"best_combo": best_combo,
 		"stomps": stomps,
 		"daily": daily_date,
@@ -1371,7 +1440,7 @@ func _update_hunter(delta: float) -> void:
 				_hunter_time = 0.0
 		"lock":
 			_hunter_time += delta
-			if _hunter_time >= HUNTER_LOCK:
+			if _hunter_time >= hunter_lock():
 				weather.add_strike(_hunter_x - HUNTER_WIDTH * 0.5, HUNTER_WIDTH, true)
 				_hunter_phase = ""
 				_hunter_timer = _month_rng.randf_range(HUNTER_INTERVAL.x, HUNTER_INTERVAL.y)
@@ -1379,8 +1448,13 @@ func _update_hunter(delta: float) -> void:
 	if _hunter_phase == "track":
 		progress = _hunter_time / HUNTER_TRACK
 	elif _hunter_phase == "lock":
-		progress = _hunter_time / HUNTER_LOCK
+		progress = _hunter_time / hunter_lock()
 	weather.set_hunter(_hunter_phase, _hunter_x, HUNTER_WIDTH, progress)
+
+
+## How long aimed lightning waits after it stopped, longer with Lightning Sense.
+func hunter_lock() -> float:
+	return HUNTER_LOCK + (LIGHTNING_SENSE_BONUS if lightning_sense else 0.0)
 
 
 func _reset_hunter() -> void:
@@ -1448,7 +1522,8 @@ func _begin_level_up() -> void:
 	_clear_event_effects()
 	_squirrel.vanish()
 	_fog.fade(false)
-	level_up.emit(Skills.roll_choices(month_counter, block_chance, _plan_rng))
+	var excluded := Skills.maxed(acquired_skills, block_chance, ability_recharge, ability_power)
+	level_up.emit(Skills.roll_choices(month_counter, excluded, _plan_rng))
 
 
 ## Follows the window width. When the window gets narrower, whatever is left

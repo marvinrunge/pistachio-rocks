@@ -102,7 +102,6 @@ describe("submit", () => {
       character_id: "chestnut",
       input: "touch",
       field_width: 1250,
-      near_misses: 21,
       best_combo: 12,
       stomps: 3,
     });
@@ -134,7 +133,6 @@ describe("submit", () => {
       version,
       input: "touch",
       field_width: 1250,
-      near_misses: 21,
       best_combo: 12,
       stomps: 3,
     });
@@ -164,14 +162,19 @@ describe("submit", () => {
     assert.equal(entry.field_width, 800);
   });
 
-  it("stores close calls, the best combo and stomps only when they are sent", async () => {
+  it("stores the best combo and stomps only when they are sent", async () => {
     const version = uniqueVersion();
     const { entry: older } = await play(version);
-    assert.deepEqual([older.near_misses, older.best_combo, older.stomps], [0, 0, 0]);
+    assert.deepEqual([older.best_combo, older.stomps], [0, 0]);
     const stored = await db.collection("leaderboard").doc(older.id).get();
-    assert.equal(stored.get("near_misses"), undefined);
-    const { entry } = await play(version, { near_misses: 4, best_combo: 6, stomps: 1 });
-    assert.deepEqual([entry.near_misses, entry.best_combo, entry.stomps], [4, 6, 1]);
+    assert.equal(stored.get("best_combo"), undefined);
+    assert.equal(stored.get("stomps"), undefined);
+    const { entry } = await play(version, { drops_collected: 4, best_combo: 6, stomps: 1 });
+    assert.deepEqual([entry.best_combo, entry.stomps], [6, 1]);
+    // An old client's close calls are not kept.
+    const { entry: closeCalls } = await play(version, { near_misses: 4 });
+    const kept = await db.collection("leaderboard").doc(closeCalls.id).get();
+    assert.equal(kept.get("near_misses"), undefined);
   });
 
   it("ranks against strictly higher scores of the same version", async () => {
@@ -298,13 +301,12 @@ describe("submit", () => {
       ["empty input", { input: "" }],
       ["field_width too small", { field_width: 399 }],
       ["field_width too large", { field_width: 4001 }],
-      ["negative near_misses", { near_misses: -1 }],
       ["negative best_combo", { best_combo: -1 }],
       ["negative stomps", { stomps: -1 }],
-      ["too many close calls", { near_misses: 91 }],
       ["too many stomps", { stomps: 13 }],
-      ["best combo without close calls behind it", { rocks_destroyed: 5, near_misses: 3, stomps: 1, best_combo: 10 }],
-      ["score above the bound with close calls", { rocks_destroyed: 0, near_misses: 10, score: 5030 + 150 + 1 }],
+      ["best combo without drops, stomps or rocks behind it", { rocks_destroyed: 5, drops_collected: 3, stomps: 1, best_combo: 10 }],
+      ["score above the bound with stomps", { rocks_destroyed: 0, stomps: 2, score: 5030 + 2 * 250 + 1 }],
+      ["score above the bound with rocks", { rocks_destroyed: 1, score: 5030 + 600 + 1 }],
     ];
     for (const [label, overrides] of cases) {
       const sessionId = await startRun(version);
@@ -324,8 +326,8 @@ describe("submit", () => {
     // The bounds themselves are accepted.
     const edge: Record<string, unknown>[] = [
       { rocks_destroyed: 0, score: 5030 },
-      { rocks_destroyed: 350, score: 30 + 350 * 200 + 5000 },
-      { rocks_destroyed: 2, near_misses: 90, stomps: 12, best_combo: 104, score: 30 + 2 * 200 + 90 * 15 + 12 * 125 + 5000 },
+      { rocks_destroyed: 350, score: 30 + 350 * 600 + 5000 },
+      { rocks_destroyed: 2, drops_collected: 90, stomps: 12, best_combo: 104, score: 30 + 2 * 600 + 12 * 250 + 5000 },
       { year: 83, month: 4, month_reached: 1000, revives: 50, drops_collected: 100000 },
       { max_health: 100000, final_speed: 0, acquired_skills: Array<string>(1100).fill("a".repeat(40)) },
       { achievements: Array(20).fill({ id: "shellEvader", level: 1000 }) },

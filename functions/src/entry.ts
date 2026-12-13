@@ -26,8 +26,7 @@ export interface Entry {
   input: string;
   /** Width of the play field in pixels; 0 when the client did not say. */
   field_width: number;
-  /** Close calls, the best combo and squirrels stomped (since 0.6.0); 0 when the client did not say. */
-  near_misses: number;
+  /** The best combo and squirrels stomped (since 0.6.0); 0 when the client did not say. */
   best_combo: number;
   stomps: number;
   date: string;
@@ -71,7 +70,6 @@ export function toEntry(doc: DocumentSnapshot): Entry {
     version: str(data.version),
     input: str(data.input),
     field_width: num(data.field_width),
-    near_misses: num(data.near_misses),
     best_combo: num(data.best_combo),
     stomps: num(data.stomps),
     date: isoDate(data.created_at, doc.createTime),

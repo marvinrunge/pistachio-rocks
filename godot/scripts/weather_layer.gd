@@ -20,6 +20,8 @@ var _hunter_phase := ""
 var _hunter_x := 0.0
 var _hunter_width := 0.0
 var _hunter_progress := 0.0
+## Extra warning time for new random bolts (the Lightning Sense skill).
+var warning_bonus := 0.0
 
 
 func clear() -> void:
@@ -44,11 +46,15 @@ func has_patches() -> bool:
 
 
 ## A bolt that strikes `x` to `x + width` after a warning of
-## [constant WARNING_DURATION] s, or at the next update if it was `warned`
-## some other way (aimed lightning).
+## [constant WARNING_DURATION] s plus [member warning_bonus], or at the next
+## update if it was `warned` some other way (aimed lightning).
 func add_strike(x: float, width: float, warned := false) -> void:
-	var elapsed := WARNING_DURATION if warned else 0.0
-	_strikes.append({"x": x, "width": width, "elapsed": elapsed, "struck": false, "bolt": _make_bolt(x, width)})
+	var warning := WARNING_DURATION + warning_bonus
+	var elapsed := warning if warned else 0.0
+	_strikes.append({
+		"x": x, "width": width, "elapsed": elapsed, "warning": warning, "struck": false,
+		"bolt": _make_bolt(x, width),
+	})
 
 
 ## Shows the aimed lightning marker centred on `x`: following the nut
@@ -83,18 +89,18 @@ func update(delta: float) -> Array[Vector2]:
 	_time += delta
 	var hits: Array[Vector2] = []
 	for strike in _strikes:
-		if not strike["struck"] and strike["elapsed"] >= WARNING_DURATION:
+		if not strike["struck"] and strike["elapsed"] >= strike["warning"]:
 			strike["struck"] = true
 			Sfx.play_lightning_strike()
 			hits.append(Vector2(strike["x"], strike["x"] + strike["width"]))
 			continue
 		strike["elapsed"] += delta
-		if not strike["struck"] and strike["elapsed"] >= WARNING_DURATION:
+		if not strike["struck"] and strike["elapsed"] >= strike["warning"]:
 			strike["struck"] = true
 			Sfx.play_lightning_strike()
 			hits.append(Vector2(strike["x"], strike["x"] + strike["width"]))
 	_strikes = _strikes.filter(
-		func(strike): return strike["elapsed"] < WARNING_DURATION + STRIKE_VISIBLE
+		func(strike): return strike["elapsed"] < strike["warning"] + STRIKE_VISIBLE
 	)
 
 	for patch in _patches:
@@ -206,7 +212,7 @@ func _draw() -> void:
 
 	for strike in _strikes:
 		if strike["struck"]:
-			var alpha := _bolt_alpha(strike["elapsed"] - WARNING_DURATION)
+			var alpha := _bolt_alpha(strike["elapsed"] - strike["warning"])
 			var main: PackedVector2Array = strike["bolt"]["main"]
 			for fork in strike["bolt"]["forks"]:
 				draw_polyline(fork, Color(0.6, 0.8, 1.0, 0.2 * alpha), 7.0, true)
@@ -216,7 +222,7 @@ func _draw() -> void:
 			draw_polyline(main, Color(1, 1, 1, alpha), 2.5, true)
 			_draw_ellipse(Vector2(main[main.size() - 1].x, Consts.GROUND_Y), Vector2(28, 7), Color(1, 1, 0.85, 0.7 * alpha))
 		else:
-			var progress: float = strike["elapsed"] / WARNING_DURATION
+			var progress: float = strike["elapsed"] / strike["warning"]
 			var pulse: float = 0.15 + absf(sin(progress * PI * 6.0)) * 0.25
 			var rect := Rect2(strike["x"], 0.0, strike["width"], Consts.GROUND_Y)
 			var top := Color(1.0, 0.9, 0.3, pulse * 0.35)

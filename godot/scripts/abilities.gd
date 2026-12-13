@@ -96,6 +96,11 @@ const MAGNET_SPEED := 240.0
 const SLOW_FACTOR := 0.5
 ## Share of the maximum shell that Coconut Milk regrows.
 const MILK_HEAL := 0.25
+## Ability Boost: each stack adds this share to the ability's main value (how
+## long it lasts, how far it reaches, how high or how much), up to
+## [constant MAX_BOOST] stacks.
+const BOOST_STEP := 0.3
+const MAX_BOOST := 3
 
 
 ## The ability of the nut with [param character_id].
@@ -111,3 +116,32 @@ static func get_by_id(id: String) -> Dictionary:
 		if ability["id"] == id:
 			return ability
 	return {}
+
+
+## The factor Ability Boost puts on the ability's main value at `power` stacks.
+static func boost(power: int) -> float:
+	return 1.0 + BOOST_STEP * power
+
+
+## What one more stack of Ability Boost does for `ability`, with the numbers
+## before and after, for the skill card.
+static func boost_text(ability: Dictionary, power: int) -> String:
+	var before := boost(power)
+	var after := boost(power + 1)
+	var percent := roundi(BOOST_STEP * 100.0)
+	var duration := float(ability["duration"])
+	match ability["id"]:
+		"dash":
+			return "Dash goes %d%% further" % percent
+		"pound":
+			return "Ground Pound reaches %d%% further\n%s px » %s px" % [
+				percent, Ui.number(POUND_REACH * before), Ui.number(POUND_REACH * after)]
+		"magnet":
+			return "Water Magnet pulls from %d%% further for %d%% longer" % [percent, percent]
+		"doubleJump":
+			return "Double Jump goes %d%% higher" % percent
+		"milk":
+			return "Coconut Milk regrows %d%% more\n%s%% » %s%% of the shell" % [
+				percent, Ui.number(MILK_HEAL * before * 100.0), Ui.number(MILK_HEAL * after * 100.0)]
+	return "%s lasts %d%% longer\n%s s » %s s" % [
+		ability["name"], percent, Ui.number(snappedf(duration * before, 0.1)), Ui.number(snappedf(duration * after, 0.1))]

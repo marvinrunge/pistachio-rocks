@@ -502,17 +502,17 @@ instances, no Firebase Auth or App Check. They follow the
 | Function | `data` | `result` |
 | :-- | :-- | :-- |
 | `start` | `{version, character_id}` | `{session_id}` |
-| `submit` | `{session_id, name, score, year, month, month_reached, rocks_destroyed, drops_collected, revives, max_health, final_speed, acquired_skills: [id], achievements: [{id, level}], character_id, version, input?, field_width?, near_misses?, best_combo?, stomps?}` | `{rank, total, entry}` |
+| `submit` | `{session_id, name, score, year, month, month_reached, rocks_destroyed, drops_collected, revives, max_health, final_speed, acquired_skills: [id], achievements: [{id, level}], character_id, version, input?, field_width?, best_combo?, stomps?}` | `{rank, total, entry}` |
 | `scores` | `{version, limit?}` (default 20, at most 50) | `{version, total, entries: [entry]}`, best score first, earlier entry first on equal scores |
 
 An `entry` is `{id, name, score, year, month, month_reached, rocks_destroyed, drops_collected,
 revives, max_health, final_speed, acquired_skills, achievements, character_id, version, input,
-field_width, near_misses, best_combo, stomps, date}` with `date` as an ISO-8601 string. `input`
+field_width, best_combo, stomps, date}` with `date` as an ISO-8601 string. `input`
 (`keyboard`, `gamepad` or `touch`: the controls used most) and `field_width` (the play field's width
 in pixels, 800 for the classic window) are optional in `submit` and stored only when sent; an entry
-without them has `""` and `0`. The same goes for `near_misses` (close calls: rocks that landed right
-beside the nut), `best_combo` (the longest combo) and `stomps` (squirrels the nut landed on), which
-the game sends since 0.6.0; an entry without them has `0`. `rank` is 1 + the number of entries of
+without them has `""` and `0`. The same goes for `best_combo` (the longest combo of caught drops,
+stomps, slams and pounds) and `stomps` (squirrels the nut landed on), which the game sends since
+0.6.0; an entry without them has `0`. `rank` is 1 + the number of entries of
 the same version with a strictly higher score, `total` the number of entries of that version.
 
 **Daily Challenge.** Each UTC day has its own board: the version
@@ -534,11 +534,11 @@ version.
 `submit` checks, with `months = year * 12 + month` and `elapsed` = server seconds since `start`:
 `month` 0–11, `year` ≥ 0, `months` ≤ 1000, `month_reached` = `months` or `months + 1`,
 `months * 30 ≤ elapsed + 60`, `rocks_destroyed ≤ 10 * seconds + 50` with
-`seconds = months * 30 + 30`, `near_misses ≤ 3 * seconds`, `stomps ≤ 0.25 * seconds + 5`,
-`best_combo ≤ near_misses + stomps + rocks_destroyed`,
-`score ≤ seconds + rocks_destroyed * 200 + near_misses * 15 + stomps * 125 + 5000` (a combo
-multiplies points by up to 5: 4 points for the biggest rock × 10 when golden × 5, 3 per close
-call × 5, 25 per stomp × 5), all counts ≥ 0, `revives` ≤ 50,
+`seconds = months * 30 + 30`, `stomps ≤ 0.25 * seconds + 5`,
+`best_combo ≤ drops_collected + stomps + rocks_destroyed`,
+`score ≤ seconds + rocks_destroyed * 600 + stomps * 250 + 5000` (6 points for the biggest rock with
+Boulder Season × 2 with Rock Crusher × 10 when golden × 5 for a combo; 25 per stomp × 2 with
+Squirrel Bane × 5), all counts ≥ 0, `revives` ≤ 50,
 `drops_collected` ≤ 100000, `max_health` and `final_speed` finite and 0–100000, at most 1100 skill
 ids and 20 achievements (level 1–1000), skill and achievement ids matching
 `^[A-Za-z0-9._-]{1,40}$`, `character_id` matching `^[A-Za-z0-9._-]{1,32}$`, `input` one of

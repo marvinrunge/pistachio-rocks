@@ -96,7 +96,6 @@ const SOUNDS := {
 	"blizzard": [[Wave.NOISE, 0.0, 0.0, 1.6, 0.3]],
 	"level_up": [[Wave.TRIANGLE, 440.0, 660.0, 0.14, 0.3], [Wave.TRIANGLE, 660.0, 880.0, 0.3, 0.28]],
 	"ui_select": [[Wave.TRIANGLE, 520.0, 780.0, 0.1, 0.25]],
-	"near_miss": [[Wave.NOISE, 0.0, 0.0, 0.1, 0.25], [Wave.SINE, 900.0, 1500.0, 0.12, 0.22]],
 	"combo": [[Wave.SQUARE, 660.0, 660.0, 0.07, 0.2], [Wave.SQUARE, 990.0, 990.0, 0.16, 0.2]],
 	"pound": [[Wave.NOISE, 0.0, 0.0, 0.3, 0.6], [Wave.SINE, 120.0, 40.0, 0.35, 0.6]],
 	"dash": [[Wave.NOISE, 0.0, 0.0, 0.16, 0.35], [Wave.SINE, 300.0, 700.0, 0.14, 0.25]],
@@ -186,10 +185,6 @@ func play_level_up() -> void:
 
 func play_ui_select() -> void:
 	_play("ui_select")
-
-
-func play_near_miss() -> void:
-	_play("near_miss", randf_range(0.95, 1.1))
 
 
 func play_combo() -> void:
