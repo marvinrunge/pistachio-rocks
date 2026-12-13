@@ -253,6 +253,22 @@ the stat skills, the ability cards and the trade-offs, always with at least one 
 Fortification, Increased Agility and Soothing Rains among them. The offer follows the run
 seed, so the Daily Challenge offers everyone the same cards.
 
+**Rarities.** Every card is Common, Rare or Epic; the card names its rarity, and rare and
+epic cards wear a border in its colour. Each of the three slots first rolls a rarity, then
+one of the pool's cards of that rarity. A rarity the pool has run out of (taken, maxed or
+not in this pool) passes its share to the others.
+
+| Rarity | Chance per slot | Normal months | After events | Yearly |
+| :-- | :-- | :-- | :-- | :-- |
+| Common | 60 % | Shell Fortification, Increased Agility, Soothing Rains | Water Affinity, Squirrel Bane, Lightning Sense | |
+| Rare | 30 % | Quick Wits, Ability Boost, Giant Shell, Tiny Nut | Stone Shell | Photosynthesis |
+| Epic | 10 % | Guardian Orb, Rock Crusher, Boulder Season | Phoenix Kernel | Golden Touch, Overcharge |
+
+In a normal month each common card is in about 62 % of the offers, each rare card in
+about 21 % and each epic card in about 9 %. After an event, Phoenix Kernel comes up in
+about 30 % of the offers and the other cards in about 67 %. The yearly pool has three
+cards, so all of them come up.
+
 | Card | When | Effect |
 | :-- | :-- | :-- |
 | Quick Wits | normal months, stacks to −60 % | the ability recharges 15 % faster |
@@ -260,6 +276,7 @@ seed, so the Daily Challenge offers everyone the same cards.
 | Overcharge | yearly, once | the ability holds two charges, which come back one at a time |
 | Squirrel Bane | after events, once | stomps score double, squirrels run 15 % slower |
 | Lightning Sense | after events, once | every bolt warns 0.3 s longer, aimed lightning too |
+| Guardian Orb | normal months, up to 3 orbs | an orb circles the nut once every 1.8 s (rolling along the ground below it) and smashes the first rock it touches (not meteors) for the rock's usual points, without damage; then it rests 4 s. More orbs spread out evenly. |
 
 **Trade-offs** are marked on their card and are taken once a run:
 
@@ -292,6 +309,7 @@ scripts/       Gameplay logic
   game.gd                Run orchestration: spawning, collisions, seasons, events
   player.gd              Physics and character rendering
   element.gd             Falling rocks, water, snow and meteors
+  orb.gd                 A Guardian Orb's glow and recharge ring
   background.gd          Sky, sun / moon, hills and clouds
   ground.gd              Soil layer and the grass and flower foreground
   weather_layer.gd       Lightning, warning columns and burning ground

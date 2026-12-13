@@ -20,6 +20,7 @@ extends Node2D
 const ElementScript := preload("res://scripts/element.gd")
 const SquirrelScript := preload("res://scripts/squirrel.gd")
 const FogScript := preload("res://scripts/fog_layer.gd")
+const OrbScript := preload("res://scripts/orb.gd")
 
 ## How long a jump press is remembered while the nut is still in the air.
 const JUMP_BUFFER_TIME := 0.15
@@ -62,6 +63,11 @@ const HUNTER_INTERVAL := Vector2(3.5, 6.0)
 const LIGHTNING_SENSE_BONUS := 0.3
 ## Squirrel Bane: squirrels run at this share of their speed.
 const SQUIRREL_BANE_SPEED := 0.85
+## Guardian Orb: the orbs circle this far outside the shell, one turn every
+## ORB_PERIOD seconds, and rest `Skills.ORB_RECHARGE` seconds after a rock.
+const ORB_GAP := 26.0
+const ORB_SIZE := 10.0
+const ORB_PERIOD := 1.8
 ## Input kinds reported with a run, see [method input_kind].
 const INPUT_KINDS := ["keyboard", "gamepad", "touch"]
 ## The reported field width is rounded to this many pixels.
@@ -130,6 +136,10 @@ var squirrel_bane := false
 var lightning_sense := false
 var rock_crusher := false
 var boulder_season := false
+## Guardian Orb: where the first orb is on its circle (radians), and for each
+## orb the seconds until it is back (0 when it is ready).
+var orb_angle := 0.0
+var orb_recharge: Array[float] = []
 
 # --- Player stats ---
 var max_health := Consts.INITIAL_MAX_HEALTH
@@ -189,6 +199,8 @@ var _pound_diving := false
 var _squirrel: Node2D
 var _squirrel_timer := 0.0
 var _fog: ColorRect
+## Holds one `orb.gd` node per Guardian Orb.
+var _orb_root: Node2D
 ## The nut's centre before the last simulation step, for the fog.
 var _nut_before := Vector2.ZERO
 ## Aimed lightning: "" (waiting), "track" or "lock".
@@ -209,6 +221,11 @@ func _ready() -> void:
 	_fog.name = "Fog"
 	add_child(_fog)
 	move_child(_fog, weather.get_index() + 1)
+	_orb_root = Node2D.new()
+	_orb_root.name = "Orbs"
+	add_child(_orb_root)
+	# Over the grass, which hides the nut's feet but should not hide an orb.
+	move_child(_orb_root, ground_decor.get_index() + 1)
 	_refresh_width()
 	set_world_visible(false)
 
@@ -352,6 +369,8 @@ func start_run(id: String, run_seed := -1, daily := "") -> void:
 	lightning_sense = false
 	rock_crusher = false
 	boulder_season = false
+	orb_angle = 0.0
+	orb_recharge.clear()
 
 	stats = NutStats.new(character)
 	max_health = stats.value("health")
@@ -398,6 +417,7 @@ func start_run(id: String, run_seed := -1, daily := "") -> void:
 	_sync_scenery(season, current_event, 0, 0.0)
 	background.regenerate(_game_width)
 	player.reset(id, _game_width * 0.5, max_health, max_health)
+	_sync_orbs()
 	_nut_before = player.center()
 	# Start in place instead of sliding over from wherever the last run ended.
 	reset_physics_interpolation()
@@ -460,6 +480,10 @@ func apply_skill(skill: Dictionary) -> void:
 			rock_crusher = true
 		"boulderSeason":
 			boulder_season = true
+		"guardianOrb":
+			if orb_recharge.size() < Skills.MAX_ORBS:
+				orb_recharge.append(0.0)
+			_sync_orbs()
 
 	month_counter += 1
 	time_in_month = 0.0
@@ -574,6 +598,7 @@ func _physics_process(delta: float) -> void:
 	_update_player(delta)
 	if not running:
 		return
+	_update_orbs(delta)
 	_update_squirrel(world)
 	if not running:
 		return
@@ -662,6 +687,91 @@ func _update_photosynthesis(delta: float) -> void:
 	floating_text.add("+%s" % _format_number(amount), _player_label_anchor(), Color8(16, 185, 129), 0.8)
 	if recovered:
 		achievements.add_progress("shellEvader")
+
+
+## Scores a rock or meteor that breaks on the shell or on a Guardian Orb:
+## its size in points, doubled by Rock Crusher, ten times on a golden touch.
+func _break_rock(element: Node2D) -> void:
+	var center: Vector2 = element.hitbox().get_center()
+	var points: int = maxi(1, int(round(element.size / 10.0)))
+	if rock_crusher:
+		points *= Skills.CRUSHER_FACTOR
+	var lucky := golden_touch_chance > 0.0 and _luck_rng.randf() < golden_touch_chance
+	var golden := lucky or current_mutator == "goldRain"
+	if golden:
+		points *= 10
+		Sfx.play_golden_touch()
+	rocks_destroyed += 1
+	_award(points, center, golden)
+	particles.spawn_rock_burst(center, element.tint, golden)
+	achievements.add_progress("rockBreaker")
+	if element.kind == ElementScript.Kind.METEOR:
+		Sfx.play_meteor_impact()
+	else:
+		Sfx.play_impact(element.size)
+
+
+# --- Guardian Orb ------------------------------------------------------------
+
+
+## Where the orbs are now, evenly spaced on a circle around the nut. Below
+## the nut they roll along the ground instead of sinking into it.
+func orb_positions() -> Array[Vector2]:
+	var points: Array[Vector2] = []
+	var center: Vector2 = player.center()
+	var size: Vector2 = player.shelled_size()
+	var reach := maxf(size.x, size.y) * 0.5 + ORB_GAP
+	for i in orb_recharge.size():
+		var point := center + Vector2.from_angle(orb_angle + TAU * i / orb_recharge.size()) * reach
+		point.y = minf(point.y, Consts.GROUND_Y - ORB_SIZE)
+		points.append(point)
+	return points
+
+
+## Turns the orbs, lets each ready orb smash the first rock it touches (not
+## meteors), and recharges the ones that did.
+func _update_orbs(delta: float) -> void:
+	if orb_recharge.is_empty():
+		return
+	orb_angle = fposmod(orb_angle + TAU / ORB_PERIOD * delta, TAU)
+	var points := orb_positions()
+	for i in points.size():
+		orb_recharge[i] = maxf(0.0, orb_recharge[i] - delta)
+		if orb_recharge[i] <= 0.0:
+			for element in elements_root.get_children():
+				if element.is_queued_for_deletion() or element.kind != ElementScript.Kind.ROCK:
+					continue
+				if _circle_meets_rect(points[i], ORB_SIZE, element.hitbox()):
+					_break_rock(element)
+					element.queue_free()
+					orb_recharge[i] = Skills.ORB_RECHARGE
+					break
+		var node: Node2D = _orb_root.get_child(i)
+		node.position = points[i]
+		node.ready_share = 1.0 - orb_recharge[i] / Skills.ORB_RECHARGE
+
+
+static func _circle_meets_rect(center: Vector2, radius: float, rect: Rect2) -> bool:
+	var nearest := Vector2(clampf(center.x, rect.position.x, rect.end.x), clampf(center.y, rect.position.y, rect.end.y))
+	return center.distance_squared_to(nearest) <= radius * radius
+
+
+## One orb node per Guardian Orb, placed without sliding in from elsewhere.
+func _sync_orbs() -> void:
+	while _orb_root.get_child_count() > orb_recharge.size():
+		var extra := _orb_root.get_child(_orb_root.get_child_count() - 1)
+		_orb_root.remove_child(extra)
+		extra.queue_free()
+	while _orb_root.get_child_count() < orb_recharge.size():
+		var orb: Node2D = OrbScript.new()
+		orb.radius = ORB_SIZE
+		_orb_root.add_child(orb)
+	var points := orb_positions()
+	for i in points.size():
+		var node: Node2D = _orb_root.get_child(i)
+		node.position = points[i]
+		node.ready_share = 1.0 - orb_recharge[i] / Skills.ORB_RECHARGE
+		node.reset_physics_interpolation()
 
 
 ## Smashes every rock above the 800 px around the nut. On the classic 800 px
@@ -801,7 +911,7 @@ func ability_duration() -> float:
 
 ## The ability and the skills that change it, for the skill cards.
 func ability_state() -> Dictionary:
-	return {"ability": ability, "recharge": ability_recharge, "power": ability_power}
+	return {"ability": ability, "recharge": ability_recharge, "power": ability_power, "orbs": orb_recharge.size()}
 
 
 ## Carries out the nut's ability. Returns false if it would do nothing right
@@ -1094,24 +1204,7 @@ func _update_elements(delta: float) -> void:
 func _resolve_player_collision(element: Node2D) -> void:
 	var center: Vector2 = element.hitbox().get_center()
 	if element.is_hazard():
-		var points: int = maxi(1, int(round(element.size / 10.0)))
-		if rock_crusher:
-			points *= Skills.CRUSHER_FACTOR
-		var lucky := golden_touch_chance > 0.0 and _luck_rng.randf() < golden_touch_chance
-		var golden := lucky or current_mutator == "goldRain"
-		if golden:
-			points *= 10
-			Sfx.play_golden_touch()
-		rocks_destroyed += 1
-		_award(points, center, golden)
-		particles.spawn_rock_burst(center, element.tint, golden)
-		achievements.add_progress("rockBreaker")
-
-		if element.kind == ElementScript.Kind.METEOR:
-			Sfx.play_meteor_impact()
-		else:
-			Sfx.play_impact(element.size)
-
+		_break_rock(element)
 		if player.curled:
 			# It bounces off the spikes.
 			return

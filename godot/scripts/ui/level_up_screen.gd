@@ -20,9 +20,12 @@ var _pool: Array[Button] = []
 var _shown := 0
 ## What the next month brings (an event or odd weather), under the title.
 var _forecast: HBoxContainer
+## The theme's border of a card at rest, kept for common cards.
+var _resting_border: Color
 
 
 func _ready() -> void:
+	_resting_border = (get_theme_stylebox("normal", &"CardButton") as StyleBoxFlat).border_color
 	_forecast = Ui.icon_label("", "", 18)
 	_forecast.alignment = BoxContainer.ALIGNMENT_CENTER
 	_forecast.visible = false
@@ -92,9 +95,12 @@ func _build_card() -> Button:
 	card.pressed.connect(func():
 		Sfx.play_ui_select()
 		skill_chosen.emit(card.get_meta("skill")))
-	# Own copies, so each card's border can take its skill's colour.
-	for state in ["hover", "pressed"]:
-		card.add_theme_stylebox_override(state, card.get_theme_stylebox(state).duplicate())
+	# Own copies, so each card's border can take its skill's colour, or its
+	# rarity's until it is focused.
+	# Taken from the screen, which is in the tree: the new card is not yet, and
+	# would get the plain button's styles.
+	for state in ["normal", "disabled", "hover", "pressed"]:
+		card.add_theme_stylebox_override(state, get_theme_stylebox(state, &"CardButton").duplicate())
 
 	var column := VBoxContainer.new()
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -107,11 +113,20 @@ func _build_card() -> Button:
 	icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	column.add_child(icon)
 
-	# Marks a trade-off: something good for something bad.
-	var tag := Ui.label("TRADE-OFF", 13, Color8(253, 186, 116))
+	# The rarity, and whether the card is a trade-off: something good for
+	# something bad.
+	var tags := HBoxContainer.new()
+	tags.name = "Tags"
+	tags.alignment = BoxContainer.ALIGNMENT_CENTER
+	tags.add_theme_constant_override("separation", 6)
+	tags.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_child(tags)
+	var rarity := Ui.label("", 13)
+	rarity.name = "Rarity"
+	tags.add_child(rarity)
+	var tag := Ui.label("· TRADE-OFF", 13, Color8(253, 186, 116))
 	tag.name = "Tag"
-	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	column.add_child(tag)
+	tags.add_child(tag)
 
 	var title := Ui.label("", 22)
 	title.name = "Title"
@@ -139,13 +154,22 @@ func _fill_card(card: Button, skill: Dictionary) -> void:
 	var accent: Color = skill["color"]
 	for state in ["hover", "pressed"]:
 		(card.get_theme_stylebox(state) as StyleBoxFlat).border_color = accent
+	var rarity := Skills.rarity(skill)
+	# Rare and epic cards stand out before they are focused.
+	var resting := _resting_border if skill.get("rarity", "common") == "common" \
+		else (rarity["color"] as Color).darkened(0.25)
+	for state in ["normal", "disabled"]:
+		(card.get_theme_stylebox(state) as StyleBoxFlat).border_color = resting
 	var column := card.get_child(0)
 	(column.get_node("Icon") as TextureRect).texture = Ui.icon(skill["icon"])
 	var title: Label = column.get_node("Title")
 	title.text = skill["title"]
 	title.add_theme_color_override("font_color", accent)
 	var tradeoff: bool = skill.get("tradeoff", false)
-	(column.get_node("Tag") as Label).visible = tradeoff
+	var rarity_label: Label = column.get_node("Tags/Rarity")
+	rarity_label.text = String(rarity["name"]).to_upper()
+	rarity_label.add_theme_color_override("font_color", rarity["color"])
+	(column.get_node("Tags/Tag") as Label).visible = tradeoff
 	(column.get_node("Description") as Label).text = Skills.describe(skill, _stats, _photosynthesis_level, _ability_state)
 	(column.get_node("Hint") as Label).text = "Take the deal" if tradeoff else "Take it"
 	(column.get_node("Hint") as Label).add_theme_color_override("font_color", accent.lightened(0.3))

@@ -53,6 +53,7 @@ func _run() -> void:
 	_check_ability_skills()
 	_check_hazard_skills()
 	_check_tradeoffs()
+	_check_guardian_orb()
 	_game.queue_free()
 	await process_frame
 	await _check_daily_menu()
@@ -599,6 +600,7 @@ func _check_skill_offers() -> void:
 		_expect(Skills.roll_choices(1, [], generator) == offer, "the offer follows the seed")
 	for skill in Skills.PERMANENT_POOL:
 		_expect(seen.has(skill["id"]), "%s comes up in normal months" % skill["id"])
+	_check_rarities()
 	var yearly := Skills.roll_choices(12, [])
 	_expect(yearly.any(func(skill): return skill["id"] == "overcharge"), "Overcharge is a yearly card")
 	var event_ids := Skills.EVENT_POOL.map(func(skill): return skill["id"])
@@ -615,6 +617,63 @@ func _check_skill_offers() -> void:
 		for i in 50:
 			var offer := Skills.roll_choices(month, maxed + Skills.ONCE)
 			_expect(not offer.any(func(skill): return skill["id"] in maxed + Skills.ONCE), "left-out cards stay out")
+
+
+## Rarities: every card has one, and the offers follow their chances.
+func _check_rarities() -> void:
+	for pool in [Skills.PERMANENT_POOL, Skills.EVENT_POOL, Skills.YEARLY_POOL]:
+		for skill in pool:
+			_expect(Skills.RARITIES.has(skill.get("rarity", "")), "%s has a rarity" % skill["id"])
+	for id in Skills.CLASSICS:
+		_expect(Skills.get_by_id(id)["rarity"] == "common", "%s is common" % id)
+	var total := 0.0
+	for key in Skills.RARITIES:
+		total += float(Skills.RARITIES[key]["chance"])
+	_expect(is_equal_approx(total, 1.0), "the rarity chances add up to 100 %")
+
+	var generator := RandomNumberGenerator.new()
+	generator.seed = 2024
+	var slots := {"common": 0, "rare": 0, "epic": 0}
+	var offers := {}
+	var count := 3000
+	for i in count:
+		for skill in Skills.roll_choices(1, [], generator):
+			slots[skill["rarity"]] += 1
+			offers[skill["id"]] = int(offers.get(skill["id"], 0)) + 1
+	var share := func(key: String) -> float: return float(slots[key]) / (count * Skills.CHOICE_COUNT)
+	_expect(share.call("common") > 0.57 and share.call("common") < 0.67, "about 60 %% of the cards are common (%.3f)" % share.call("common"))
+	_expect(share.call("rare") > 0.25 and share.call("rare") < 0.33, "about 30 %% rare (%.3f)" % share.call("rare"))
+	_expect(share.call("epic") > 0.07 and share.call("epic") < 0.12, "and about 10 %% epic (%.3f)" % share.call("epic"))
+	var least_common := count
+	var most_epic := 0
+	for skill in Skills.PERMANENT_POOL:
+		if skill["rarity"] == "common":
+			least_common = mini(least_common, int(offers.get(skill["id"], 0)))
+		elif skill["rarity"] == "epic":
+			most_epic = maxi(most_epic, int(offers.get(skill["id"], 0)))
+	_expect(most_epic * 3 < least_common, "an epic card comes up far less often than a common one (%d, %d)" % [most_epic, least_common])
+
+	var phoenix := 0
+	var water := 0
+	for i in count:
+		var offer := Skills.roll_choices(3, [], generator)
+		phoenix += offer.filter(func(skill): return skill["id"] == "extraLife").size()
+		water += offer.filter(func(skill): return skill["id"] == "waterAffinity").size()
+	_expect(phoenix * 2 < water and phoenix > 0, "Phoenix Kernel is an epic event card (%d, %d)" % [phoenix, water])
+
+	# A rarity the pool has run out of gives its slots to the others.
+	var not_epic := Skills.PERMANENT_POOL.filter(func(skill): return skill["rarity"] != "epic").map(
+		func(skill): return skill["id"])
+	var epics := Skills.PERMANENT_POOL.filter(func(skill): return skill["rarity"] == "epic").map(
+		func(skill): return skill["id"])
+	for i in 50:
+		var offer := Skills.roll_choices(1, not_epic, generator)
+		_expect(offer.size() == mini(Skills.CHOICE_COUNT, epics.size())
+			and offer.all(func(skill): return skill["rarity"] == "epic"), "only the epic cards are left to offer")
+	for i in 50:
+		var offer := Skills.roll_choices(1, epics, generator)
+		_expect(offer.size() == 3 and offer.all(func(skill): return skill["rarity"] != "epic"),
+			"a pool without epic cards still fills three slots")
 
 
 func _check_ability_skills() -> void:
@@ -723,6 +782,88 @@ func _check_hazard_skills() -> void:
 	_game.stop()
 
 
+## Guardian Orb: orbs circle the nut, smash the rocks they touch and rest.
+func _check_guardian_orb() -> void:
+	var orb := Skills.get_by_id("guardianOrb")
+	_expect(orb["rarity"] == "epic", "Guardian Orb is epic")
+	_start("pistachio")
+	var plain_reach: float = maxf(_player.shelled_size().x, _player.shelled_size().y) * 0.5 + _game.ORB_GAP
+	_game.apply_skill(orb)
+	_quiet()
+	_game.block_chance = 0.0
+	_expect(_game.orb_recharge.size() == 1 and _game._orb_root.get_child_count() == 1, "Guardian Orb: one orb")
+	var reach: float = _game.orb_positions()[0].distance_to(_player.center())
+	_expect(is_equal_approx(reach, plain_reach) and reach > _player.shelled_size().y * 0.5,
+		"it circles outside the shell (%.0f px)" % reach)
+	var angle: float = _game.orb_angle
+	var quarter := roundi(_game.ORB_PERIOD * 60.0 / 4.0)
+	_step(quarter)
+	_expect(absf(angle_difference(angle, _game.orb_angle) - TAU * quarter / (_game.ORB_PERIOD * 60.0)) < 0.01,
+		"and turns once every %s s" % _game.ORB_PERIOD)
+
+	# A rock where the orb is about to be breaks, without touching the shell.
+	var next_spot := func() -> Vector2:
+		var next: float = _game.orb_angle + TAU / _game.ORB_PERIOD * STEP
+		return _player.center() + Vector2.from_angle(next) * reach
+	_game.orb_angle = -PI * 0.5
+	var rocks: int = _game.rocks_destroyed
+	var score: float = _game.score
+	var health: float = _player.health
+	var spot: Vector2 = next_spot.call()
+	var rock := _drop(ElementScript.Kind.ROCK, spot.x - 15.0, spot.y - 15.0, 30.0, 0.0)
+	_step()
+	_expect(rock.is_queued_for_deletion() and _game.rocks_destroyed == rocks + 1, "the orb smashes a rock it touches")
+	_expect(_game.score - score >= 3.0, "for the rock's points (%.1f)" % (_game.score - score))
+	_expect(is_equal_approx(_player.health, health), "and the shell takes no damage")
+	_expect(_game.orb_recharge[0] > Skills.ORB_RECHARGE - 0.1 and _game._orb_root.get_child(0).ready_share < 0.1,
+		"then the orb rests")
+	spot = next_spot.call()
+	rock = _drop(ElementScript.Kind.ROCK, spot.x - 15.0, spot.y - 15.0, 30.0, 0.0)
+	_step()
+	_expect(not rock.is_queued_for_deletion(), "a resting orb smashes nothing")
+	_quiet()
+	_step(roundi(Skills.ORB_RECHARGE * 60.0))
+	_expect(_game.orb_recharge[0] == 0.0 and _game._orb_root.get_child(0).ready_share == 1.0,
+		"after %s s it is back" % Skills.ORB_RECHARGE)
+	_game.orb_angle = -PI * 0.5
+	spot = next_spot.call()
+	var meteor := _drop(ElementScript.Kind.METEOR, spot.x - 15.0, spot.y - 15.0, 30.0, 0.0)
+	_step()
+	_expect(not meteor.is_queued_for_deletion() and _game.orb_recharge[0] == 0.0, "meteors are too much for it")
+	_quiet()
+
+	# More orbs, evenly spaced, up to three.
+	_expect(not "guardianOrb" in Skills.maxed([orb, orb], 0.0, 1.0), "a second and third orb can be offered")
+	_expect("guardianOrb" in Skills.maxed([orb, orb, orb], 0.0, 1.0), "but no fourth")
+	for i in 3:
+		_game.apply_skill(orb)
+	_quiet()
+	_expect(_game.orb_recharge.size() == Skills.MAX_ORBS and _game._orb_root.get_child_count() == Skills.MAX_ORBS,
+		"three orbs at most")
+	_game.orb_angle = PI * 0.5
+	_expect(is_equal_approx(_game.orb_positions()[0].y, Consts.GROUND_Y - _game.ORB_SIZE),
+		"below the nut an orb rolls along the ground")
+	_player.position.y -= 120.0
+	var points: Array = _game.orb_positions()
+	_player.position.y += 120.0
+	_expect(is_equal_approx(points[0].distance_to(points[1]), reach * sqrt(3.0))
+		and is_equal_approx(points[1].distance_to(points[2]), reach * sqrt(3.0)), "evenly spaced")
+	var state: Dictionary = {"ability": _game.ability, "recharge": 1.0, "power": 0, "orbs": 0}
+	_expect(Skills.describe(orb, _game.stats, 0, state).contains("%s s" % Ui.number(Skills.ORB_RECHARGE))
+		and orb["description"].contains("%s s" % Ui.number(Skills.ORB_RECHARGE)), "the card names the rest")
+	state["orbs"] = 2
+	_expect(Skills.describe(orb, _game.stats, 0, state).contains("2 » 3"), "and how many orbs there will be")
+	_game.start_run("pistachio", SEED)
+	_expect(_game.orb_recharge.is_empty() and _game._orb_root.get_child_count() == 0, "a new run starts without orbs")
+
+	# A Giant Shell carries its orb further out.
+	_start("pistachio")
+	_game.apply_skill(Skills.get_by_id("giantShell"))
+	_game.apply_skill(orb)
+	_quiet()
+	_expect(_game.orb_positions()[0].distance_to(_player.center()) > reach + 5.0, "a giant nut's orb circles wider")
+
+
 func _check_tradeoffs() -> void:
 	# Giant Shell: more shell, a bigger and slower nut, feet on the ground.
 	_start("pistachio")
@@ -814,8 +955,17 @@ func _check_daily_menu() -> void:
 	await process_frame
 	var cards: Array = screen.get_node("%Cards").get_children()
 	var texts := cards.map(func(card): return card.get_child(0).get_node("Description").text)
-	_expect(cards[0].get_child(0).get_node("Tag").visible and not cards[1].get_child(0).get_node("Tag").visible,
+	_expect(cards[0].get_child(0).get_node("Tags/Tag").visible and not cards[1].get_child(0).get_node("Tags/Tag").visible,
 		"trade-off cards are marked")
+	var rarities := cards.map(func(card): return card.get_child(0).get_node("Tags/Rarity").text)
+	_expect(rarities == ["RARE", "RARE", "COMMON"], "every card names its rarity (%s)" % [rarities])
+	var resting := cards.map(func(card): return (card.get_theme_stylebox("normal") as StyleBoxFlat).border_color)
+	_expect(resting[0] == resting[1] and resting[0] != resting[2], "rare cards wear their rarity's border")
+	screen.present(1, [Skills.get_by_id("rockCrusher")], game.stats, 0, {}, game.ability_state())
+	await process_frame
+	_expect(cards[0].get_child(0).get_node("Tags/Rarity").text == "EPIC"
+		and (cards[0].get_theme_stylebox("normal") as StyleBoxFlat).border_color != resting[0],
+		"and epic cards theirs")
 	_expect(cards[0].get_child(0).get_node("Hint").text == "Take the deal", "and offer a deal")
 	_expect(str(texts[1]).contains(game.ability["name"]), "Ability Boost names the nut's ability (%s)" % texts[1])
 	game.stop()

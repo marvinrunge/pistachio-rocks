@@ -369,13 +369,14 @@ func _check_frame_rates() -> void:
 			printerr(text)
 			continue
 		var result: Dictionary = results[fps]
-		print("%d fps: score %s, month %d, rocks %d, drops %d, revives %d, jump %.4f px, best combo %d, stomps %d, dashes %d" % [
+		print("%d fps: score %s, month %d, rocks %d, drops %d, revives %d, jump %.4f px, best combo %d, stomps %d, dashes %d, orb smashes %d" % [
 			fps, result["score"], int(result["month"]), int(result["rocks"]), int(result["drops"]),
 			int(result["revives"]), float(result["jump"]), int(result["best_combo"]), int(result["stomps"]),
-			int(result["dashes"])])
+			int(result["dashes"]), int(result["orb_smashes"])])
 		_expect(int(result["month"]) >= 7, "%d fps: the replay reaches month 7" % fps)
 		_expect(int(result["rocks"]) > 0 and int(result["drops"]) > 0, "%d fps: the replay smashes rocks and drinks" % fps)
 		_expect(int(result["best_combo"]) > 0 and int(result["dashes"]) > 0, "%d fps: the replay has combos and dashes" % fps)
+		_expect(int(result["orb_smashes"]) > 0, "%d fps: the Guardian Orb smashes rocks" % fps)
 		_expect(absf(float(result["jump"]) - JUMP_HEIGHT) < 0.01,
 			"%d fps: a jump is %.0f px high (got %.4f)" % [fps, JUMP_HEIGHT, float(result["jump"])])
 	if results.size() == FRAME_RATES.size():
@@ -396,7 +397,9 @@ func _replay() -> void:
 	root.size = WINDOWS[0]
 	await process_frame
 	await process_frame
-	_game.level_up.connect(func(choices: Array) -> void: _game.apply_skill(choices[0]))
+	# The first month brings a Guardian Orb, so the orbs are part of the run.
+	_game.level_up.connect(func(choices: Array) -> void:
+		_game.apply_skill(Skills.get_by_id("guardianOrb") if _game.month_counter == 1 else choices[0]))
 	_game.start_run(Characters.DEFAULT_ID, REPLAY_SEED)
 	# Survive the whole script: a revive is part of the result, not its end.
 	_game.extra_lives = 999
@@ -416,6 +419,8 @@ class ReplayDriver extends Node:
 	var _step := 0
 	var _highest := 0.0
 	var dashes := 0
+	var orb_smashes := 0
+	var _orb_rest: Array[float] = []
 
 	func _init() -> void:
 		process_physics_priority = -100
@@ -434,6 +439,11 @@ class ReplayDriver extends Node:
 			result = _fingerprint()
 			finished.emit()
 			return
+		# An orb that rests longer than a step ago has just smashed a rock.
+		for i in mini(_orb_rest.size(), game.orb_recharge.size()):
+			if game.orb_recharge[i] > _orb_rest[i]:
+				orb_smashes += 1
+		_orb_rest = game.orb_recharge.duplicate()
 		var phase := _step % 240
 		_press("move_right", phase < 110)
 		_press("move_left", phase >= 120 and phase < 230)
@@ -469,6 +479,7 @@ class ReplayDriver extends Node:
 			elements, game.rng.state, _highest,
 			game.combo, game.best_combo, game.stomps, game.ability_cooldown, game.ability_charges,
 			game.current_mutator, game._squirrel.state, game._squirrel.x,
+			game.orb_angle, game.orb_recharge, orb_smashes,
 		]
 		return {
 			"hash": var_to_bytes(state).hex_encode().sha256_text(),
@@ -481,6 +492,7 @@ class ReplayDriver extends Node:
 			"best_combo": game.best_combo,
 			"stomps": game.stomps,
 			"dashes": dashes,
+			"orb_smashes": orb_smashes,
 		}
 
 

@@ -487,6 +487,11 @@ func _check_invariants(context: String) -> void:
 		_damaged[_game.character_id] = true
 	_expect(_game.combo >= 0 and _game.best_combo >= _game.combo, "%s: the best combo is at least the combo" % context)
 	_expect(_game.ability_cooldown <= _game.recharge_time() + 0.001, "%s: the recharge stays within its length" % context)
+	_expect(_game.orb_recharge.size() <= Skills.MAX_ORBS
+		and _game.orb_recharge.all(func(rest): return rest >= 0.0 and rest <= Skills.ORB_RECHARGE)
+		and _game._orb_root.get_child_count() == _game.orb_recharge.size()
+		and _game.orb_positions().all(func(point): return point.y <= Consts.GROUND_Y - _game.ORB_SIZE + 0.01),
+		"%s: the orbs stay in order, above the ground" % context)
 	_expect(_game.ability_charges >= 0 and _game.ability_charges <= _game.ability_max_charges, "%s: charges stay in range" % context)
 	_expect(player.position.y + player.shelled_size().y <= Consts.GROUND_Y + 0.5, "%s: the nut never sinks into the ground" % context)
 	_expect(_game.current_event == "" or not _game._squirrel.is_active(), "%s: no squirrels during an event" % context)

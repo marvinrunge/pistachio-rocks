@@ -29,6 +29,8 @@ Android (including TVs) and iOS. An earlier React + Canvas version has been reti
   up to ×5 points, then cash it in on a big rock.
 - **Ability and trade-off cards:** recharge faster, boost your ability or hold two
   charges, or take a deal like a giant shell that makes you a bigger target.
+- **Card rarities:** cards are Common, Rare or Epic, such as the Guardian Orb that
+  circles your nut and smashes rocks.
 - **Odd weather:** Gold Rain, Low Gravity, Hail or Fog, forecast the month before.
 - **Daily Challenge:** the same nut and run for everyone, with its own leaderboard for
   the day.
