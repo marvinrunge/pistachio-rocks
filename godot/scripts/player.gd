@@ -19,6 +19,12 @@ var is_half_shell := false
 var has_reinforced_shell := false
 var seismic_slam_ready := false
 var frozen := false
+## Seconds left of a Dash (see `Abilities`): the speed limit is lifted.
+var dash_time := 0.0
+## Curled up into a spiky ball (Spike Ball).
+var curled := false
+## The raised cap of the Cap Shield.
+var cap_shield := false
 var _ice_style: StyleBoxFlat
 
 var _seed_texture: Texture2D
@@ -77,6 +83,9 @@ func reset(character_id: String, start_x: float, start_health: float, start_max_
 	has_reinforced_shell = false
 	seismic_slam_ready = false
 	frozen = false
+	dash_time = 0.0
+	curled = false
+	cap_shield = false
 	velocity = Vector2.ZERO
 	_debris.clear()
 	_reform_progress = -1.0
@@ -84,7 +93,8 @@ func reset(character_id: String, start_x: float, start_health: float, start_max_
 	queue_redraw()
 
 
-## Advances physics for one frame and returns dust particle spawn requests.
+## Advances physics for one step and returns dust particle spawn requests.
+## [param gravity_scale] is below 1 in a month of Low Gravity.
 func update_physics(
 	delta: float,
 	input_left: bool,
@@ -95,7 +105,8 @@ func update_physics(
 	agility_stacks: int,
 	icy_ground: bool,
 	wind: float,
-	game_width: float
+	game_width: float,
+	gravity_scale := 1.0
 ) -> Array[Dictionary]:
 	var effects: Array[Dictionary] = []
 	var grounded := is_on_ground()
@@ -115,13 +126,17 @@ func update_physics(
 
 	velocity.x += wind * delta
 
-	if not input_left and not input_right and grounded and not is_zero_approx(velocity.x):
+	var dashing := dash_time > 0.0
+	dash_time = maxf(0.0, dash_time - delta)
+	if not input_left and not input_right and grounded and not dashing and not is_zero_approx(velocity.x):
 		var previous_speed := absf(velocity.x)
 		velocity.x = move_toward(velocity.x, 0.0, friction * delta)
 		if agility_stacks > 0 and previous_speed > 50.0 and randf() < 0.3:
 			effects.append({"type": "dust", "position": _feet(), "count": 2, "intensity": 30.0})
 
 	var speed_cap := max_speed * (0.5 if slowed else 1.0)
+	if dashing:
+		speed_cap = maxf(speed_cap, Abilities.DASH_SPEED)
 	velocity.x = clampf(velocity.x, -speed_cap, speed_cap)
 	position.x += velocity.x * delta
 
@@ -130,7 +145,7 @@ func update_physics(
 		Sfx.play_jump()
 		effects.append({"type": "dust", "position": _feet(), "count": 10, "intensity": 60.0})
 
-	velocity.y += Consts.GRAVITY * delta
+	velocity.y += Consts.GRAVITY * gravity_scale * delta
 	position.y += velocity.y * delta
 
 	# The fixed 60 Hz steps bring a jump back down to exactly the ground line,
@@ -282,6 +297,10 @@ func _draw() -> void:
 	if not is_naked or _reform_progress >= 0.0:
 		_draw_shells(shelled, draw_size, draw_origin)
 
+	if curled:
+		_draw_spikes(shelled)
+	if cap_shield:
+		_draw_cap(shelled)
 	if frozen:
 		_draw_ice_overlay(draw_origin, draw_size)
 
@@ -338,6 +357,36 @@ func _draw_slam_charge(shelled: Vector2) -> void:
 			angle += 0.18
 		draw_polyline(points, Color(0.98, 0.75, 0.14, 0.45), 5.0, true)
 		draw_polyline(points, Color8(254, 240, 138), 2.0, true)
+
+
+## Spike Ball: a ring of husk spikes around the curled-up nut.
+func _draw_spikes(shelled: Vector2) -> void:
+	var center := shelled * 0.5
+	var radius := maxf(shelled.x, shelled.y) * 0.55
+	var points := PackedVector2Array()
+	for i in 28:
+		var angle := TAU * i / 28.0 + _time * 0.8
+		var length := radius + (9.0 if i % 2 == 0 else 0.0)
+		points.append(center + Vector2(cos(angle), sin(angle)) * length)
+	draw_colored_polygon(points, Color(0.45, 0.33, 0.12, 0.55))
+	draw_polyline(points + PackedVector2Array([points[0]]), Color8(40, 26, 12), 2.0, true)
+
+
+## Cap Shield: an acorn cap held up like an umbrella.
+func _draw_cap(shelled: Vector2) -> void:
+	var top := Vector2(shelled.x * 0.5, -10.0 + sin(_time * 4.0) * 1.5)
+	var half := shelled.x * 0.75
+	var dome := PackedVector2Array()
+	for i in 17:
+		var angle := PI + PI * i / 16.0
+		dome.append(top + Vector2(cos(angle) * half, sin(angle) * half * 0.55))
+	draw_colored_polygon(dome, Color8(146, 98, 48))
+	for i in 4:
+		var y := top.y - half * 0.12 * (i + 0.5)
+		var width := half * sqrt(maxf(0.0, 1.0 - pow((top.y - y) / (half * 0.55), 2.0)))
+		draw_line(Vector2(top.x - width + 3.0, y), Vector2(top.x + width - 3.0, y), Color8(110, 70, 30), 1.5, true)
+	draw_polyline(dome + PackedVector2Array([dome[0]]), Color8(40, 26, 12), 2.5, true)
+	draw_line(top + Vector2(0, -half * 0.55), top + Vector2(0, -half * 0.55 - 6.0), Color8(40, 26, 12), 3.0, true)
 
 
 func _draw_ice_overlay(origin: Vector2, size: Vector2) -> void:

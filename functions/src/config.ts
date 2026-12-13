@@ -19,6 +19,10 @@ export const RUN_LIFETIME_MS = 8 * 60 * 60 * 1000;
 
 /** `version` and `character_id`. */
 export const ID_PATTERN = /^[A-Za-z0-9._-]{1,32}$/;
+/** The board of a Daily Challenge: `<game version>-daily-<yyyymmdd>` (UTC). */
+export const DAILY_PATTERN = /-daily-(\d{4})(\d{2})(\d{2})$/;
+/** A day's board opens this long before and closes this long after its UTC day (clock slack). */
+export const DAILY_SLACK_MS = 24 * 60 * 60 * 1000;
 /** Skill and achievement ids. */
 export const SHORT_ID_PATTERN = /^[A-Za-z0-9._-]{1,40}$/;
 /** Firestore auto ids (20 characters) and anything else that is a valid plain document id. */
@@ -37,7 +41,19 @@ export const SECONDS_PER_MONTH = 30;
 export const CLOCK_SLACK_SECONDS = 60;
 export const MAX_MONTHS = 1000;
 export const MAX_ROCKS_PER_SECOND = 10;
-export const MAX_POINTS_PER_ROCK = 100;
+/** A combo multiplies the points of rocks, slams, stomps and close calls by up to 5 (since 0.6.0). */
+export const MAX_COMBO_MULTIPLIER = 5;
+/** 4 points for the biggest rock, ×10 with Golden Touch or Gold Rain, ×5 combo. */
+export const MAX_POINTS_PER_ROCK = 200;
+/** A close call (a rock landing right beside the nut) is worth 3 points, ×5 combo. */
+export const MAX_POINTS_PER_NEAR_MISS = 15;
+/** Close calls need rocks landing within ~110 px of the nut: far fewer than 3 a second. */
+export const MAX_NEAR_MISSES_PER_SECOND = 3;
+/** Landing on a squirrel is worth 25 points, ×5 combo. */
+export const MAX_POINTS_PER_STOMP = 125;
+/** One squirrel at a time, at least ~9 s apart. */
+export const MAX_STOMPS_PER_SECOND = 0.25;
+export const STOMP_SLACK = 5;
 export const SCORE_SLACK = 5000;
 export const ROCK_SLACK = 50;
 export const MAX_SKILLS = 1100;

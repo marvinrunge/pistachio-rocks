@@ -3,9 +3,9 @@ extends SceneTree
 ##
 ## Drives the real main scene the way a player would: it walks every menu,
 ## plays a short bot-controlled run with every character (ending in the name
-## entry and high-score screens), then tours a year and a half of game time so
-## every season and every weather event, the meteor shower included, runs for a
-## while. Simple invariants are checked on every frame and the process exits
+## entry and high-score screens), using each nut's ability on the way, then
+## tours a year and a half of game time so every season and every weather
+## event, the meteor shower included, runs for a while. Simple invariants are checked on every frame and the process exits
 ## with a non-zero code when one of them fails.
 ##
 ##   godot --headless --path godot --fixed-fps 60 -s res://tests/smoke_test.gd
@@ -37,6 +37,11 @@ var _level_ups := 0
 var _runs_over := 0
 var _choices: Array = []
 var _frames := 0
+## Ability ids that went off at least once, and nuts that lost shell.
+var _abilities_used := {}
+var _damaged := {}
+var _squirrels_seen := 0
+var _mutators_seen := {}
 
 
 func _initialize() -> void:
@@ -105,6 +110,11 @@ func _check_leaderboard_offline() -> void:
 	_expect(payload["input"] == "gamepad" and payload["field_width"] == 1250, "payload carries input and field width")
 	var unknown: Dictionary = leaderboard.run_payload({"input": "", "field_width": 0}, "Nut")
 	_expect(not unknown.has("input") and not unknown.has("field_width"), "unknown input and width are left out")
+	_expect(not unknown.has("near_misses") and not unknown.has("best_combo") and not unknown.has("stomps"),
+		"a payload without combo stats leaves them out")
+	var combo: Dictionary = leaderboard.run_payload({"near_misses": 12, "best_combo": 7.0, "stomps": 2}, "Nut")
+	_expect(combo["near_misses"] == 12 and combo["best_combo"] is int and combo["best_combo"] == 7 and combo["stomps"] == 2,
+		"payload carries close calls, best combo and stomps")
 	# The world tab explains that the leaderboard is off instead of hanging.
 	var screen := _main.get_node("%HighScoresScreen")
 	_main._set_screen(_main.Screen.HIGH_SCORES)
@@ -329,6 +339,9 @@ func _play_character(id: String) -> void:
 		_main.get_node("%PauseScreen").give_up_pressed.emit()
 		await _frames_pass(2)
 	_release_input()
+	var ability := Abilities.for_character(id)
+	if ability["id"] != "milk" or _damaged.has(id):
+		_expect(_abilities_used.has(ability["id"]), "%s used its ability (%s)" % [id, ability["name"]])
 	_expect(_runs_over == runs_before + 1, "%s run ends exactly once" % id)
 	_expect(_screen() == _main.Screen.NAME_ENTRY, "%s run ends on the name entry screen" % id)
 
@@ -430,6 +443,22 @@ func _bot_step() -> void:
 	_set_action("move_left", direction < 0)
 	_set_action("move_right", direction > 0)
 	_set_action("jump", randf() < 0.03)
+	# The ability, through the input map like a key press: now and then, in
+	# mid-air for a second jump and with a cracked shell for a drink.
+	var useful := true
+	match _game.ability["id"]:
+		"doubleJump":
+			useful = not player.is_on_ground()
+		"milk":
+			useful = player.health < player.max_health
+	if useful and _game.ability_cooldown <= 0.0 and randf() < 0.02:
+		var press := InputEventAction.new()
+		press.action = "ability"
+		press.pressed = true
+		Input.parse_input_event(press)
+		var release := InputEventAction.new()
+		release.action = "ability"
+		Input.parse_input_event(release)
 
 
 func _pick_skill() -> void:
@@ -448,7 +477,19 @@ func _check_invariants(context: String) -> void:
 	_seasons_seen[_game.season] = true
 	if _game.current_event != "":
 		_events_seen[_game.current_event] = true
+	if _game.current_mutator != "":
+		_mutators_seen[_game.current_mutator] = true
+	if _game.ability_cooldown > 0.0:
+		_abilities_used[_game.ability["id"]] = true
+	if _game._squirrel.state == _game._squirrel.State.EMERGING and _game._squirrel._timer >= _game._squirrel.EMERGE_TIME - 1.0 / FPS:
+		_squirrels_seen += 1
 	var player: Node2D = _game.player
+	if player.health < player.max_health:
+		_damaged[_game.character_id] = true
+	_expect(_game.combo >= 0 and _game.best_combo >= _game.combo, "%s: the best combo is at least the combo" % context)
+	_expect(_game.ability_cooldown <= float(_game.ability["cooldown"]), "%s: the cooldown stays within its length" % context)
+	_expect(_game.current_event == "" or not _game._squirrel.is_active(), "%s: no squirrels during an event" % context)
+	_expect(_game.current_event == "" or _game.current_mutator == "", "%s: no odd weather during an event" % context)
 	var health: float = player.health
 	_expect(is_finite(health), "%s: health is a number" % context)
 	_expect(health >= 0.0 and health <= player.max_health + 0.001, "%s: health %.2f within 0..%.2f" % [context, health, player.max_health])
@@ -509,6 +550,8 @@ func _report() -> void:
 	print("Smoke test: %d frames, %d level ups, %d finished runs." % [_frames, _level_ups, _runs_over])
 	print("Seasons: %s" % ", ".join(PackedStringArray(_seasons_seen.keys())))
 	print("Events: %s" % ", ".join(PackedStringArray(_events_seen.keys())))
+	print("Odd weather: %s" % ", ".join(PackedStringArray(_mutators_seen.keys())))
+	print("Abilities used: %s; squirrels: %d" % [", ".join(PackedStringArray(_abilities_used.keys())), _squirrels_seen])
 	if _failures.is_empty():
 		print("Smoke test passed.")
 	else:

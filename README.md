@@ -22,7 +22,14 @@ Android (including TVs) and iOS. An earlier React + Canvas version has been reti
   and wind storms change how each season plays.
 - **Skills:** choose a new skill at the end of every month. Stat skills scale
   with the nut you play.
-- **Eight nuts to unlock:** each one has its own strengths and its own challenge.
+- **Eight nuts to unlock:** each one has its own strengths, its own challenge and its
+  own ability on Down: dash, spike ball, ground pound, water magnet, double jump, slow
+  motion, cap shield or coconut milk.
+- **Close calls and combos:** let rocks land right beside you and stomp the squirrels
+  that chase you to build a combo worth up to ×5 points.
+- **Odd weather:** Gold Rain, Low Gravity, Hail or Fog, forecast the month before.
+- **Daily Challenge:** the same nut and run for everyone, with its own leaderboard for
+  the day.
 - **World leaderboard:** post your run and see how it ranks worldwide (optional; every
   score is also kept on your device).
 - **Achievements** with in-run rewards and procedural sound.

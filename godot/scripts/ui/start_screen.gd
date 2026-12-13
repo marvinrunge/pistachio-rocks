@@ -67,6 +67,11 @@ func show_rotate_note(show: bool) -> void:
 
 
 func refresh(character_id: String) -> void:
+	# Today's challenge and its nut, with the best score of the day so far.
+	var today := Daily.today()
+	var daily_nut: String = Characters.get_by_id(Daily.character_for(today))["name"]
+	var best := SaveData.daily_best(today)
+	%DailyButton.text = "Daily: %s" % daily_nut if best < 0 else "Daily: %s (best %d)" % [daily_nut, best]
 	%CharacterButton.text = "Nut: %s" % Characters.get_by_id(character_id)["name"]
 	%CharacterButton.icon = Characters.texture(character_id, "seed")
 	%Logo.character_id = character_id

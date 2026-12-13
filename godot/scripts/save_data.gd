@@ -6,6 +6,8 @@ extends Node
 
 const SAVE_PATH := "user://savegame.cfg"
 const MAX_SCORES := 20
+## Daily Challenge results are kept for this many days.
+const DAILY_DAYS := 30
 
 var _config := ConfigFile.new()
 
@@ -169,6 +171,32 @@ func add_high_score(entry: Dictionary) -> int:
 		if is_same(scores[i], entry):
 			return i + 1
 	return 0
+
+
+# --- Daily Challenge ---------------------------------------------------------
+
+
+## The best score of the Daily Challenge of `date` ("YYYY-MM-DD") on this
+## device, or -1 if it was not played.
+func daily_best(date: String) -> int:
+	return int(_config.get_value("daily", date, {}).get("best", -1))
+
+
+func daily_runs(date: String) -> int:
+	return int(_config.get_value("daily", date, {}).get("runs", 0))
+
+
+## Records a Daily Challenge run. Returns true for a new best of the day.
+func record_daily(date: String, score: int) -> bool:
+	var best := daily_best(date)
+	_config.set_value("daily", date, {"best": maxi(best, score), "runs": daily_runs(date) + 1})
+	# Only the last days are kept.
+	var dates := Array(_config.get_section_keys("daily"))
+	dates.sort()
+	while dates.size() > DAILY_DAYS:
+		_config.erase_section_key("daily", dates.pop_front())
+	_save()
+	return score > best
 
 
 func _save() -> void:

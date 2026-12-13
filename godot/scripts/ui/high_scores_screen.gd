@@ -1,11 +1,11 @@
 extends Control
-## High scores of the current game version, in two tabs: the runs stored on
-## this device and the world leaderboard (see `Leaderboard`). Every run opens
-## its details.
+## High scores of the current game version, in three tabs: the runs stored on
+## this device, the world leaderboard (see `Leaderboard`) and today's Daily
+## Challenge (see `Daily`). Every run opens its details.
 
 signal back_pressed
 
-enum Tab { DEVICE, WORLD }
+enum Tab { DEVICE, WORLD, DAILY }
 
 const MEDALS := [Color8(250, 204, 21), Color8(203, 213, 225), Color8(217, 119, 6)]
 const HIGHLIGHT := Color8(163, 230, 53)
@@ -22,6 +22,9 @@ const NARROW_COLUMN_GAP := 8.0
 const NARROW_ROOM := 720.0
 const LIST_WIDTH := 640.0
 const NARROW_LIST_WIDTH := 440.0
+## Width of each tab button, and on a narrow screen.
+const TAB_WIDTH := 200.0
+const NARROW_TAB_WIDTH := 140.0
 
 @onready var _rows: VBoxContainer = %Rows
 
@@ -36,11 +39,15 @@ var _world: Dictionary = {}
 var _world_loading := false
 var _fetch_serial := 0
 var _narrow := false
+## The Daily Challenge the daily tab shows.
+var _daily_date := ""
+## The tab whose board the run that just ended was posted to.
+var _post_tab := Tab.WORLD
 
 
 func _ready() -> void:
 	var group := ButtonGroup.new()
-	for tab in [%DeviceTab, %WorldTab]:
+	for tab in [%DeviceTab, %WorldTab, %DailyTab]:
 		tab.button_group = group
 		# The selected tab uses the accent style; the theme's plain "pressed"
 		# look is too close to the normal one.
@@ -50,6 +57,7 @@ func _ready() -> void:
 		tab.add_theme_color_override("font_hover_pressed_color", get_theme_color("font_hover_color", "AccentButton"))
 	%DeviceTab.pressed.connect(func(): _switch_to(Tab.DEVICE))
 	%WorldTab.pressed.connect(func(): _switch_to(Tab.WORLD))
+	%DailyTab.pressed.connect(func(): _switch_to(Tab.DAILY))
 	%BackButton.pressed.connect(func():
 		Sfx.play_ui_select()
 		if _detail_open:
@@ -69,6 +77,8 @@ func fit(room: Vector2) -> void:
 	var width := NARROW_LIST_WIDTH if _narrow else LIST_WIDTH
 	scroll.custom_minimum_size.x = width
 	%Status.custom_minimum_size.x = width
+	for tab in %Tabs.get_children():
+		tab.custom_minimum_size.x = NARROW_TAB_WIDTH if _narrow else TAB_WIDTH
 	_fit_rows()
 	var chrome := column.get_combined_minimum_size().y - scroll.custom_minimum_size.y
 	scroll.custom_minimum_size.y = clampf(room.y - chrome - 40.0, 200.0, 640.0)
@@ -78,24 +88,45 @@ func present() -> void:
 	_local_rank = 0
 	_waiting_for_post = false
 	_show_post = false
+	_daily_date = Daily.today()
 	_open(_tab)
 
 
 ## Opens the screen after a run. `local_rank` is the run's place in the local
-## table; with `posting` the world tab waits for `Leaderboard.post_run`.
-func present_after_run(local_rank: int, posting: bool) -> void:
+## table; with `posting` the world tab waits for `Leaderboard.post_run`. A
+## Daily Challenge run (`daily` is its date) opens the daily tab.
+func present_after_run(local_rank: int, posting: bool, daily := "") -> void:
 	_local_rank = local_rank
 	_waiting_for_post = posting
 	_show_post = posting
-	_open(Tab.WORLD if posting else Tab.DEVICE)
+	_daily_date = daily if daily != "" else Daily.today()
+	_post_tab = Tab.DAILY if daily != "" else Tab.WORLD
+	if daily != "":
+		_open(Tab.DAILY)
+	else:
+		_open(Tab.WORLD if posting else Tab.DEVICE)
+
+
+func _tab_button(tab: Tab) -> Button:
+	match tab:
+		Tab.WORLD:
+			return %WorldTab
+		Tab.DAILY:
+			return %DailyTab
+	return %DeviceTab
+
+
+## Whether `tab` shows a list from the server.
+static func _is_online(tab: Tab) -> bool:
+	return tab == Tab.WORLD or tab == Tab.DAILY
 
 
 func _open(tab: Tab) -> void:
 	_tab = tab
 	_world = {}
-	(%WorldTab if tab == Tab.WORLD else %DeviceTab).button_pressed = true
+	_tab_button(tab).button_pressed = true
 	_render()
-	if tab == Tab.WORLD and not _waiting_for_post:
+	if _is_online(tab) and not _waits(tab):
 		_fetch_world()
 
 
@@ -104,16 +135,29 @@ func _switch_to(tab: Tab) -> void:
 	if tab == _tab and not _detail_open:
 		return
 	_tab = tab
+	_world = {}
+	_world_loading = false
+	_fetch_serial += 1
 	_render()
-	if tab == Tab.WORLD and not _waiting_for_post:
+	if _is_online(tab) and not _waits(tab):
 		_fetch_world()
+
+
+## Whether `tab` still waits for the run that just ended to be posted.
+func _waits(tab: Tab) -> bool:
+	return _waiting_for_post and tab == _post_tab
+
+
+## The server board of the current tab.
+func _board() -> String:
+	return Daily.board_version(_daily_date) if _tab == Tab.DAILY else Consts.GAME_VERSION
 
 
 func _on_run_posted(_result: Dictionary) -> void:
 	if not _waiting_for_post:
 		return
 	_waiting_for_post = false
-	if visible and _tab == Tab.WORLD:
+	if visible and _tab == _post_tab:
 		_fetch_world()
 	else:
 		_render()
@@ -122,14 +166,15 @@ func _on_run_posted(_result: Dictionary) -> void:
 func _fetch_world() -> void:
 	_fetch_serial += 1
 	var serial := _fetch_serial
+	var tab := _tab
 	_world_loading = true
 	_render()
-	var response: Dictionary = await Leaderboard.fetch_scores()
-	if serial != _fetch_serial:
+	var response: Dictionary = await Leaderboard.fetch_scores(Leaderboard.PAGE_SIZE, _board())
+	if serial != _fetch_serial or tab != _tab:
 		return
 	_world_loading = false
 	_world = response
-	if _tab == Tab.WORLD and not _detail_open:
+	if not _detail_open:
 		_render()
 
 
@@ -141,10 +186,13 @@ func _render() -> void:
 	%Title.text = "High Scores"
 	%Tabs.visible = true
 	Ui.clear_children(_rows)
-	if _tab == Tab.DEVICE:
-		_render_device()
-	else:
-		_render_world()
+	match _tab:
+		Tab.DEVICE:
+			_render_device()
+		Tab.WORLD:
+			_render_world()
+		Tab.DAILY:
+			_render_daily()
 
 
 func _render_device() -> void:
@@ -156,13 +204,26 @@ func _render_device() -> void:
 	_show_table(scores, _local_rank - 1, false)
 
 
+## The day's challenge and nut and the best score on this device, then the
+## day's board.
+func _render_daily() -> void:
+	var nut: String = Characters.get_by_id(Daily.character_for(_daily_date))["name"]
+	var best := SaveData.daily_best(_daily_date)
+	var info := Ui.label("%s · %s · %s" % [Daily.display_date(_daily_date), nut,
+		"your best: %d" % best if best >= 0 else "not played yet"], 16, Color8(250, 204, 21))
+	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_rows.add_child(info)
+	_render_world()
+
+
 func _render_world() -> void:
-	var post: Dictionary = Leaderboard.last_post if _show_post else {}
+	var post: Dictionary = Leaderboard.last_post if _show_post and _tab == _post_tab else {}
 	if not Leaderboard.is_enabled():
 		_set_status("", STATUS_INFO)
 		_show_message("The world leaderboard is turned off in this build.")
 		return
-	if _waiting_for_post:
+	if _waits(_tab):
 		_set_status("", STATUS_INFO)
 		_show_message("Posting your run to the world leaderboard...")
 		return
@@ -182,11 +243,14 @@ func _render_world() -> void:
 		own_id = str(post["entry"].get("id", ""))
 		own_rank = int(post["rank"])
 	var status := _post_status(post)
-	if status.is_empty():
+	if status.is_empty() and _tab == Tab.DAILY:
+		status = "Top %d of %d runs today" % [entries.size(), int(_world["total"])]
+	elif status.is_empty():
 		status = "Top %d of %d runs worldwide (version %s)" % [entries.size(), int(_world["total"]), Consts.GAME_VERSION]
 	_set_status(status, _post_color(post))
 	if entries.is_empty():
-		_show_message("Nobody has posted a run yet. Be the first!")
+		_show_message("Nobody has posted a run today. Be the first!" if _tab == Tab.DAILY
+			else "Nobody has posted a run yet. Be the first!")
 		return
 
 	var highlight := -1
@@ -236,7 +300,7 @@ func _show_message(text: String) -> void:
 	message.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_rows.add_child(message)
 	%Hint.visible = false
-	(%WorldTab if _tab == Tab.WORLD else %DeviceTab).grab_focus.call_deferred()
+	_tab_button(_tab).grab_focus.call_deferred()
 
 
 ## Lists `entries` (best first) and highlights the one at `highlight_index`.

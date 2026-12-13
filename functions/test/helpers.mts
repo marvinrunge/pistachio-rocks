@@ -39,6 +39,9 @@ export interface Entry {
   version: string;
   input: string;
   field_width: number;
+  near_misses: number;
+  best_combo: number;
+  stomps: number;
   date: string;
 }
 
@@ -94,6 +97,12 @@ export async function fails(name: string, data: unknown, status: string, raw?: s
 /** A fresh game version, so every test has a leaderboard of its own. */
 export function uniqueVersion(): string {
   return `t-${randomUUID().slice(0, 13)}`;
+}
+
+/** The board of the Daily Challenge `daysFromToday` days from today (UTC) for a fresh version. */
+export function dailyVersion(daysFromToday = 0): string {
+  const day = new Date(Date.now() + daysFromToday * 24 * 3600 * 1000).toISOString().slice(0, 10);
+  return `${uniqueVersion()}-daily-${day.replaceAll("-", "")}`;
 }
 
 export async function startRun(version: string, characterId = "pistachio"): Promise<string> {

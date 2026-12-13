@@ -8,7 +8,8 @@ extends SceneTree
 ##
 ## It talks to the backend through the real `Leaderboard` autoload, then plays
 ## one (very short) run through the real menus and checks that the world tab
-## shows its rank. Never point it at production: it posts runs.
+## shows its rank, then plays a Daily Challenge and checks that it lands on the
+## day's board. Never point it at production: it posts runs.
 ## The local save file is backed up first and restored at the end.
 
 const SAVE_PATH := "user://savegame.cfg"
@@ -36,6 +37,7 @@ func _run() -> void:
 	print("Leaderboard: ", _leaderboard.base_url)
 	await _check_api()
 	await _check_game_flow()
+	await _check_daily_flow()
 	_finish()
 
 
@@ -52,6 +54,8 @@ func _check_api() -> void:
 		_expect(str(posted["entry"].get("character_id", "")) == "walnut", "the entry keeps the nut")
 		_expect(str(posted["entry"].get("input", "")) == "touch", "the entry keeps the input method")
 		_expect(int(posted["entry"].get("field_width", 0)) == 1250, "the entry keeps the field width")
+		_expect(int(posted["entry"].get("near_misses", 0)) == 4 and int(posted["entry"].get("best_combo", 0)) == 5
+			and int(posted["entry"].get("stomps", 0)) == 1, "the entry keeps close calls, best combo and stomps")
 		var listed: Dictionary = await _leaderboard.fetch_scores(50)
 		_expect(listed["ok"], "scores can be fetched")
 		var ids: Array = listed.get("entries", []).map(func(entry): return str(entry.get("id", "")))
@@ -142,6 +146,53 @@ func _check_game_flow() -> void:
 	await process_frame
 
 
+## Plays today's Daily Challenge through the real menus: it goes to the day's
+## board, with the day's nut, and the daily tab shows it.
+func _check_daily_flow() -> void:
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	root.add_child(main)
+	await process_frame
+	await process_frame
+	var today := Daily.today()
+	main._on_start_action("DailyButton")
+	var game: Node = main.get_node("Game")
+	_expect(game.daily_date == today and game.character_id == Daily.character_for(today),
+		"the Daily Challenge plays the day's nut")
+	while _leaderboard._starting and not _timed_out():
+		await process_frame
+	_expect(_leaderboard.has_session(), "the Daily Challenge opens a session")
+	await create_timer(1.0).timeout
+	main._give_up()
+	await process_frame
+	main.get_node("%NameEntryScreen").name_submitted.emit("Daily Test")
+	await process_frame
+	var screen := main.get_node("%HighScoresScreen")
+	_expect(screen.get_node("%DailyTab").button_pressed, "the daily tab is opened after a Daily Challenge")
+	var post: Dictionary = _leaderboard.last_post
+	while post.is_empty() and not _timed_out():
+		await process_frame
+		post = _leaderboard.last_post
+	_expect(post.get("ok", false), "the Daily Challenge is posted (%s)" % post.get("message", ""))
+	if post.get("ok", false):
+		_expect(str(post["entry"].get("version", "")) == Daily.board_version(today), "it lands on the day's board")
+		var id := str(post["entry"].get("id", ""))
+		var world: Dictionary = await _leaderboard.fetch_scores(50)
+		_expect(world["ok"] and not id in world["entries"].map(func(entry): return str(entry.get("id", ""))),
+			"the Daily Challenge stays off the version's board")
+	while screen._world_loading or screen._world.is_empty():
+		if _timed_out():
+			break
+		await process_frame
+	await process_frame
+	var names := []
+	for label in screen.find_children("*", "Label", true, false):
+		names.append(label.text)
+	_expect("Daily Test" in names, "the daily tab lists the new run")
+	_expect(root.get_node("SaveData").daily_best(today) >= 0, "the day's best is kept on the device")
+	main.queue_free()
+	await process_frame
+
+
 func _begin_run(character_id: String) -> void:
 	_leaderboard.begin_run(character_id)
 	while _leaderboard._starting and not _timed_out():
@@ -165,6 +216,9 @@ func _stats(score: int, character_id: String) -> Dictionary:
 		"version": Consts.GAME_VERSION,
 		"input": "touch",
 		"field_width": 1250,
+		"near_misses": 4,
+		"best_combo": 5,
+		"stomps": 1,
 	}
 
 

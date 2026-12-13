@@ -1,13 +1,15 @@
 extends Control
 ## Lets the player pick which nut to play, and remembers the choice.
 ##
-## Unlocked nuts show their base values as bars (100 % = pistachio) and their
-## perks; locked nuts show a silhouette with their challenge and progress.
+## Unlocked nuts show their base values as bars (100 % = pistachio), their
+## perks and their ability; locked nuts show a silhouette with their challenge
+## and progress.
 
 signal character_chosen(id: String)
 signal back_pressed
 
 const CARD_SIZE := Vector2(178, 240)
+const ABILITY_COLOR := Color8(250, 204, 21)
 const PERK_COLOR := Color8(148, 197, 255)
 const SELECTED_COLOR := Color8(163, 230, 53)
 const LOCKED_COLOR := Color(1, 1, 1, 0.55)
@@ -137,6 +139,11 @@ func _add_stats(column: VBoxContainer, character: Dictionary) -> void:
 	perk_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	column.add_child(perk_label)
 
+	var ability := Abilities.for_character(character["id"])
+	var ability_row := Ui.icon_label(ability["icon"], ability["name"], 14, ABILITY_COLOR)
+	ability_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	column.add_child(ability_row)
+
 
 func _add_requirement(column: VBoxContainer, character: Dictionary) -> void:
 	var lock := Ui.icon_label("lock", "Locked", 14, LOCKED_COLOR)
@@ -183,6 +190,7 @@ func _bar(ratio: float, color: Color) -> ProgressBar:
 func _show_info(character: Dictionary) -> void:
 	_info.remove_theme_color_override("font_color")
 	if SaveData.is_unlocked(character["id"]):
-		_info.text = character["description"]
+		var ability := Abilities.for_character(character["id"])
+		_info.text = "%s %s: %s" % [character["description"], ability["name"], ability["description"]]
 	else:
 		_info.text = "%s is locked. %s." % [character["name"], Unlocks.text(character)]

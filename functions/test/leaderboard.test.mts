@@ -9,6 +9,7 @@ import {
   type SubmitResult,
   backdate,
   call,
+  dailyVersion,
   db,
   fails,
   ok,
@@ -60,6 +61,21 @@ describe("start", () => {
       await fails("start", data, "INVALID_ARGUMENT");
     }
   });
+
+  it("opens a Daily Challenge board on its UTC day only", async () => {
+    // Today's board, and yesterday's and tomorrow's for clocks that are a little off.
+    for (const days of [0, -1, 1]) {
+      const version = dailyVersion(days);
+      const { entry } = await play(version);
+      assert.equal(entry.version, version);
+      const scores = await ok<ScoresResult>("scores", { version });
+      assert.equal(scores.total, 1);
+    }
+    for (const version of [dailyVersion(-3), dailyVersion(3), `${uniqueVersion()}-daily-20261340`]) {
+      const message = await fails("start", { version, character_id: "walnut" }, "INVALID_ARGUMENT");
+      assert.match(message, /Daily Challenge/);
+    }
+  });
 });
 
 describe("submit", () => {
@@ -86,6 +102,9 @@ describe("submit", () => {
       character_id: "chestnut",
       input: "touch",
       field_width: 1250,
+      near_misses: 21,
+      best_combo: 12,
+      stomps: 3,
     });
     const result = await ok<SubmitResult>("submit", data);
 
@@ -115,6 +134,9 @@ describe("submit", () => {
       version,
       input: "touch",
       field_width: 1250,
+      near_misses: 21,
+      best_combo: 12,
+      stomps: 3,
     });
 
     const stored = await db.collection("leaderboard").doc(id).get();
@@ -140,6 +162,16 @@ describe("submit", () => {
     const { entry } = await play(version, { input: "gamepad", field_width: 800 });
     assert.equal(entry.input, "gamepad");
     assert.equal(entry.field_width, 800);
+  });
+
+  it("stores close calls, the best combo and stomps only when they are sent", async () => {
+    const version = uniqueVersion();
+    const { entry: older } = await play(version);
+    assert.deepEqual([older.near_misses, older.best_combo, older.stomps], [0, 0, 0]);
+    const stored = await db.collection("leaderboard").doc(older.id).get();
+    assert.equal(stored.get("near_misses"), undefined);
+    const { entry } = await play(version, { near_misses: 4, best_combo: 6, stomps: 1 });
+    assert.deepEqual([entry.near_misses, entry.best_combo, entry.stomps], [4, 6, 1]);
   });
 
   it("ranks against strictly higher scores of the same version", async () => {
@@ -266,6 +298,13 @@ describe("submit", () => {
       ["empty input", { input: "" }],
       ["field_width too small", { field_width: 399 }],
       ["field_width too large", { field_width: 4001 }],
+      ["negative near_misses", { near_misses: -1 }],
+      ["negative best_combo", { best_combo: -1 }],
+      ["negative stomps", { stomps: -1 }],
+      ["too many close calls", { near_misses: 91 }],
+      ["too many stomps", { stomps: 13 }],
+      ["best combo without close calls behind it", { rocks_destroyed: 5, near_misses: 3, stomps: 1, best_combo: 10 }],
+      ["score above the bound with close calls", { rocks_destroyed: 0, near_misses: 10, score: 5030 + 150 + 1 }],
     ];
     for (const [label, overrides] of cases) {
       const sessionId = await startRun(version);
@@ -285,7 +324,8 @@ describe("submit", () => {
     // The bounds themselves are accepted.
     const edge: Record<string, unknown>[] = [
       { rocks_destroyed: 0, score: 5030 },
-      { rocks_destroyed: 350, score: 30 + 350 * 100 + 5000 },
+      { rocks_destroyed: 350, score: 30 + 350 * 200 + 5000 },
+      { rocks_destroyed: 2, near_misses: 90, stomps: 12, best_combo: 104, score: 30 + 2 * 200 + 90 * 15 + 12 * 125 + 5000 },
       { year: 83, month: 4, month_reached: 1000, revives: 50, drops_collected: 100000 },
       { max_health: 100000, final_speed: 0, acquired_skills: Array<string>(1100).fill("a".repeat(40)) },
       { achievements: Array(20).fill({ id: "shellEvader", level: 1000 }) },

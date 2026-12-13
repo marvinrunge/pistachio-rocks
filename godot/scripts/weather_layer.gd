@@ -15,11 +15,17 @@ const MAX_EMBERS := 6
 var _strikes: Array[Dictionary] = []
 var _patches: Array[Dictionary] = []
 var _time := 0.0
+## The marker of aimed lightning (see `game.gd`): "", "track" or "lock".
+var _hunter_phase := ""
+var _hunter_x := 0.0
+var _hunter_width := 0.0
+var _hunter_progress := 0.0
 
 
 func clear() -> void:
 	_strikes.clear()
 	_patches.clear()
+	_hunter_phase = ""
 	queue_redraw()
 
 
@@ -37,8 +43,21 @@ func has_patches() -> bool:
 	return not _patches.is_empty()
 
 
-func add_strike(x: float, width: float) -> void:
-	_strikes.append({"x": x, "width": width, "elapsed": 0.0, "struck": false, "bolt": _make_bolt(x, width)})
+## A bolt that strikes `x` to `x + width` after a warning of
+## [constant WARNING_DURATION] s, or at the next update if it was `warned`
+## some other way (aimed lightning).
+func add_strike(x: float, width: float, warned := false) -> void:
+	var elapsed := WARNING_DURATION if warned else 0.0
+	_strikes.append({"x": x, "width": width, "elapsed": elapsed, "struck": false, "bolt": _make_bolt(x, width)})
+
+
+## Shows the aimed lightning marker centred on `x`: following the nut
+## ("track"), stopped ("lock") or gone (""). `progress` runs from 0 to 1.
+func set_hunter(phase: String, x: float, width: float, progress: float) -> void:
+	_hunter_phase = phase
+	_hunter_x = x
+	_hunter_width = width
+	_hunter_progress = progress
 
 
 func add_patch(x: float, width: float) -> void:
@@ -64,6 +83,11 @@ func update(delta: float) -> Array[Vector2]:
 	_time += delta
 	var hits: Array[Vector2] = []
 	for strike in _strikes:
+		if not strike["struck"] and strike["elapsed"] >= WARNING_DURATION:
+			strike["struck"] = true
+			Sfx.play_lightning_strike()
+			hits.append(Vector2(strike["x"], strike["x"] + strike["width"]))
+			continue
 		strike["elapsed"] += delta
 		if not strike["struck"] and strike["elapsed"] >= WARNING_DURATION:
 			strike["struck"] = true
@@ -204,6 +228,36 @@ func _draw() -> void:
 			# A shrinking target marker on the ground shows where it will hit.
 			var marker := Vector2(rect.get_center().x, Consts.GROUND_Y)
 			_draw_ellipse(marker, Vector2(rect.size.x * (1.2 - progress * 0.6), 6.0), Color(1.0, 0.85, 0.2, 0.25 + progress * 0.5))
+
+
+	if _hunter_phase != "":
+		_draw_hunter()
+
+
+## A crosshair on the ground under a thin column of light: orange while it
+## follows the nut, red and pulsing fast once it has stopped.
+func _draw_hunter() -> void:
+	var locked := _hunter_phase == "lock"
+	var color := Color8(239, 68, 68) if locked else Color8(251, 146, 60)
+	var pulse := 0.5 + 0.5 * absf(sin(_time * (22.0 if locked else 8.0)))
+	var half := _hunter_width * 0.5
+	var alpha := (0.12 + 0.18 * _hunter_progress) * (0.6 + 0.4 * pulse)
+	var column := Rect2(_hunter_x - half, 0.0, _hunter_width, Consts.GROUND_Y)
+	var top := Color(color, 0.0)
+	var bottom := Color(color, alpha)
+	draw_polygon(
+		PackedVector2Array([column.position, Vector2(column.end.x, 0), column.end, Vector2(column.position.x, column.end.y)]),
+		PackedColorArray([top, top, bottom, bottom])
+	)
+	var ground := Vector2(_hunter_x, Consts.GROUND_Y)
+	var radius := half * (1.3 - 0.4 * _hunter_progress) if not locked else half * 0.9
+	var ring := PackedVector2Array()
+	for i in 25:
+		var angle := TAU * i / 24.0
+		ring.append(ground + Vector2(cos(angle) * radius, sin(angle) * radius * 0.28))
+	draw_polyline(ring, Color(color, 0.55 + 0.45 * pulse), 3.0, true)
+	for side in [-1.0, 1.0]:
+		draw_line(ground + Vector2(side * (radius + 8.0), 0), ground + Vector2(side * (radius - 8.0), 0), Color(color, 0.9), 3.0, true)
 
 
 func _patch_alpha(patch: Dictionary) -> float:

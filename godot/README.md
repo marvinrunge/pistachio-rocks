@@ -21,12 +21,13 @@ Or import `project.godot` from the Godot project manager and press <kbd>F5</kbd>
 | :----- | :--- | :------ |
 | Move   | `A` / `D` or `←` / `→` | Left stick / D-pad |
 | Jump   | `W`, `↑`, `Space` or `Enter` | Bottom face button, D-pad up |
+| Ability | `S` or `↓` | Left face button, D-pad down |
 | Pause / back | `Esc` or `P` | Start (pause), right face button (back in menus) |
 | Mute   | `M` | |
 | Full screen | `F` or `F11` | |
 
-On touch screens, hold the left or right half of the screen to move and swipe up to
-jump. A jump pressed shortly before landing is buffered.
+On touch screens, hold the left or right half of the screen to move, swipe up to
+jump and swipe down for the nut's ability. A jump pressed shortly before landing is buffered.
 The game pauses itself when the window loses focus; the pause menu can also end the
 run early and still record the score.
 
@@ -34,11 +35,65 @@ Every menu works with the keyboard or a gamepad (arrow keys / D-pad to move the
 focus, `Enter` / bottom face button to confirm).
 
 On Fire TV and Android TV the game is played with the remote: Left / Right move, Up or
-Select jumps, Back pauses and resumes a run and goes one screen back in menus (on the
+Select jumps, Down uses the ability, Back pauses and resumes a run and goes one screen back in menus (on the
 start screen it closes the app), Menu or Play/Pause pauses. In TV mode menus and the HUD
 keep inside a 5 % safe area and the on-screen pause and full-screen buttons are hidden.
 Start with `-- --tv` to try TV mode on a computer. See
 [Fire TV and Android TV](../docs/RELEASING.md#-fire-tv-and-android-tv).
+
+## Playing for points
+
+Since 0.6.0 a run is more than dodging:
+
+- **Close calls and combos.** A rock that lands within 16 px of the nut without
+  touching it is a *close call* worth 3 points. Close calls, stomped squirrels and
+  every Seismic Slam or Ground Pound that smashes rocks add a step to the combo. At 5, 10, 20 and 35
+  steps all points from rocks, slams, stomps and close calls count ×2, ×3, ×4 and
+  ×5 (survival time does not). Any damage ends the combo; the HUD shows it under the
+  score, and the run summary the best one.
+- **Abilities.** Every nut has an ability on Down (`scripts/abilities.gd`). It
+  recharges after use, and the first chip in the HUD shows when it is ready.
+
+  | Nut | Ability | Recharge | What it does |
+  | :-- | :-- | --: | :-- |
+  | Pistachio | Dash | 5 s | a burst of 560 px/s in the walking direction |
+  | Chestnut | Spike Ball | 10 s | 1.5 s curled up: rocks and squirrels bounce off, it stands still |
+  | Walnut | Ground Pound | 10 s | smashes the rocks above the 240 px around it (dives first in mid-air) |
+  | Hazelnut | Water Magnet | 12 s | pulls drops within 320 px in for 4 s |
+  | Almond | Double Jump | 3 s | a second jump in mid-air |
+  | Peanut | Slow Motion | 15 s | everything but the nut at half speed for 3 s (the month clock runs on) |
+  | Acorn | Cap Shield | 12 s | the next rock, bite or bolt within 5 s does no harm |
+  | Coconut | Coconut Milk | 20 s | regrows a quarter of the shell |
+
+  An ability that would do nothing (a second jump on the ground, a drink with a whole
+  shell) is not used up.
+- **Squirrels.** From month 2, outside event months, a squirrel digs out of the lawn
+  every 12–20 s (8–14 s in autumn), always 300 px from the nut, or as far as a narrow
+  field allows. A shaking mound warns of it for 0.9 s. It runs at the nut a little
+  slower than the nut walks (112 px/s, +3 a month, at most 136) and gives up after 9 s.
+  Landing on it (or curling up as a spike ball) scares it off for 25 points and a
+  combo step; if it catches the nut, it bites for 3 HP (+10 % a month) and runs.
+- **Aimed lightning.** In thunderstorms, besides the random bolts, a marker follows
+  the nut for 1.6 s at most 240 px/s, stops for 0.7 s and then a bolt strikes where it
+  stopped.
+- **Odd weather.** From month 2, half of the months without an event bring odd weather
+  (`scripts/mutators.gd`). The skill screen forecasts the next month, and the month
+  opens with a weather report:
+  - **Gold Rain:** every smashed rock is golden (×10 points);
+  - **Low Gravity:** half gravity for the nut (jumps twice as high), rocks fall at 75 %;
+  - **Hail:** 1.8× as many stones, 9–16 px and 35 % faster;
+  - **Fog:** only the 150–260 px around the nut can be seen.
+- **Daily Challenge.** The start screen offers the challenge of the day (UTC). Everyone
+  plays the same nut, locked or not, with the same seed: the same odd weather,
+  squirrels, aimed lightning and, on a field of the same width, the same rocks. It has
+  its own world board for the day (the *Daily* tab of the high scores), and the device
+  keeps the best score of the last 30 days.
+
+Everything that decides a run comes from the run seed through separate random streams
+(`scripts/seeds.gd`): rocks, drops, luck (block, Golden Touch), the plan (wind, skill
+offers) and one stream per month for squirrels and aimed lightning, plus one for the
+month's weather. Picking a skill that brings more water therefore does not move a
+single rock. Only cosmetics stay random.
 
 ## Fair on every screen
 
@@ -233,6 +288,7 @@ tools/         make_icons.gd, make_splash.gd, make_store_art.gd and licenses.gd 
 ```bash
 godot --headless --path . --import
 godot --headless --path . --fixed-fps 60 -s res://tests/smoke_test.gd
+godot --headless --path . --fixed-fps 60 -s res://tests/features_test.gd
 godot --headless --path . --fixed-fps 60 -s res://tests/focus_test.gd
 godot --headless --path . --fixed-fps 60 -s res://tests/tv_test.gd
 godot --headless --path . -s res://tests/fairness_test.gd
@@ -241,11 +297,19 @@ godot --headless --path . -s res://tests/fairness_test.gd
 The smoke test loads the real main scene and walks every menu. It checks the
 unlock rules, the save migration, the stat maths and that a charged Seismic Slam
 goes off on landing. It then lets a simple bot
-play a run with each nut and plays through a year and a half of game time, so
-that every season and weather event runs at least once. Invariants are
+play a run with each nut, using the nut's ability on the way, and plays through a
+year and a half of game time, so that every season and weather event runs at least once. Invariants are
 checked on every frame, and the process exits with a non-zero code if one fails.
 Your local save file is restored afterwards. CI runs the test on every change
 (`.github/workflows/test.yml`) and also fails on any `SCRIPT ERROR` in the log.
+
+The features test steps the simulation by hand and checks the mechanics of
+*Playing for points* one at a time: close calls and the combo steps, a squirrel's
+distance, chase, bite and stomp, aimed lightning striking where its marker stopped,
+each nut's ability and its recharge, the ability keys and the swipe down, odd weather
+(only in quiet months, about half of them, fixed by the seed, and what each kind does),
+the forecast and weather report, the Daily Challenge (seed, nut, board name, best of
+the day, the start screen button) and that rocks do not depend on the water.
 
 The focus test opens every screen in a landscape and a wide window and on a phone
 held sideways and upright. It focuses each control that keyboard and gamepad players
@@ -255,7 +319,7 @@ control into view with room for the outline, and the list content sits in a
 `MarginContainer` with `FocusScroll.PADDING` on every side.
 
 The TV test plays with remote key presses on a 1080p and a 720p TV: Select starts a run,
-Left / Right / Up / Select move and jump, Back, Menu and Play/Pause pause and resume (a
+Left / Right / Up / Select move and jump, Down is the ability, Back, Menu and Play/Pause pause and resume (a
 Back press counts once, though Android reports it twice), Back leaves every menu, and
 menus and the HUD stay inside the safe area. It also checks that a second gamepad works.
 
@@ -265,15 +329,17 @@ The fairness test checks the points of *Fair on every screen* in the classic win
 - the sky is the same height in each and the field at least 380 px wide; only phones
   cut the lawn, and upright the lawn takes at most a third of the screen;
 - each 800 px stretch gets as many rocks and drops per second as the classic window
-  (quiet months, the late-game cap and events);
+  (quiet months, the late-game cap, events and Hail);
 - a slam in the middle and at either wall smashes the same rocks;
+- a squirrel comes out the same 300 px from the nut, or as far as a narrow field allows;
 - the HUD is drawn bigger on phones, keeps to its strip at the top and the lawn,
   takes the badges into the bar on the phone held sideways, and moves below the
   ground line on upright screens;
 - the turn-sideways note, if it shows during a run, sits below the HUD.
 
 It then starts itself again with `--fixed-fps` 30, 60 and 144 and plays the same
-seeded, scripted run of seven months. Every result has to match to the bit.
+seeded, scripted run of seven months, ability presses included. Every result has to
+match to the bit, close calls, combos and squirrels too.
 
 ## World leaderboard
 
@@ -285,8 +351,12 @@ unused session and plausible numbers: the months survived must fit into the time
 the session started, and the score must fit the months and rocks. Without a connection
 every call fails after 10 seconds and the game carries on with its local scores.
 
-The high scores screen has a *This device* and a *World* tab. The world list is per
-game version (`GAME_VERSION`), like the local one.
+The high scores screen has a *This device*, a *World* and a *Daily* tab. The world list is
+per game version (`GAME_VERSION`), like the local one. The Daily tab shows the board of
+today's Daily Challenge, `<GAME_VERSION>-daily-<yyyymmdd>`, which the server opens on that
+UTC day only. Runs also send their close calls, best combo and stomps, which the server
+needs to check scores a combo multiplied (see
+[the API](../docs/RELEASING.md#api)).
 
 For tests the backend address can be changed: `-- --leaderboard-url=<url>` on the
 command line, the environment variable `PISTACHIO_LEADERBOARD_URL`, or in the Web build

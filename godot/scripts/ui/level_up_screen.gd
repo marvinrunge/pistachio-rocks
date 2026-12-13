@@ -17,9 +17,16 @@ var _pool: Array[Button] = []
 ## Counts [method present] calls, so a grace timer from an earlier one does
 ## not enable the cards early.
 var _shown := 0
+## What the next month brings (an event or odd weather), under the title.
+var _forecast: HBoxContainer
 
 
 func _ready() -> void:
+	_forecast = Ui.icon_label("", "", 18)
+	_forecast.alignment = BoxContainer.ALIGNMENT_CENTER
+	_forecast.visible = false
+	%Title.get_parent().add_child(_forecast)
+	%Title.get_parent().move_child(_forecast, %Title.get_index() + 1)
 	# Built while the start screen shows, not when the first month ends.
 	for i in Skills.CHOICE_COUNT:
 		var card := _build_card()
@@ -38,8 +45,16 @@ func fit(room: Vector2) -> void:
 	_cards.add_theme_constant_override("separation", 12 if _cards.vertical else 20)
 
 
-func present(month_counter: int, choices: Array, stats: NutStats = null, photosynthesis_level := 0) -> void:
+## `forecast` is `game.gd`'s forecast of the next month, if it has one.
+func present(month_counter: int, choices: Array, stats: NutStats = null, photosynthesis_level := 0,
+		forecast: Dictionary = {}) -> void:
 	%Title.text = "Month %d survived!" % month_counter
+	_forecast.visible = not forecast.is_empty()
+	if not forecast.is_empty():
+		(_forecast.get_child(0) as TextureRect).texture = Ui.icon(forecast["icon"])
+		var text: Label = _forecast.get_node("Text")
+		text.text = forecast["text"]
+		text.add_theme_color_override("font_color", forecast["color"])
 	_stats = stats
 	_photosynthesis_level = photosynthesis_level
 	_shown += 1

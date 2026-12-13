@@ -63,8 +63,9 @@ func is_enabled() -> bool:
 
 
 ## Starts a server session for the run that is about to begin. Fire and forget:
-## the answer arrives in the background while the run is played.
-func begin_run(character_id: String) -> void:
+## the answer arrives in the background while the run is played. A Daily
+## Challenge passes the `version` of its day's board (see `Daily`).
+func begin_run(character_id: String, version := Consts.GAME_VERSION) -> void:
 	_run_serial += 1
 	_session_id = ""
 	last_post = {}
@@ -73,7 +74,7 @@ func begin_run(character_id: String) -> void:
 	var serial := _run_serial
 	_starting = true
 	var response := await call_function("start", {
-		"version": Consts.GAME_VERSION,
+		"version": version,
 		"character_id": character_id,
 	})
 	if serial != _run_serial:
@@ -120,10 +121,11 @@ func post_run(stats: Dictionary, player_name: String) -> Dictionary:
 	return result
 
 
-## The best runs of this game version: `{ok, entries, total}` or a failure.
-func fetch_scores(limit := PAGE_SIZE) -> Dictionary:
+## The best runs of this game version (or of the board `version`, such as a
+## day's Daily Challenge): `{ok, entries, total}` or a failure.
+func fetch_scores(limit := PAGE_SIZE, version := Consts.GAME_VERSION) -> Dictionary:
 	var response := await call_function("scores", {
-		"version": Consts.GAME_VERSION,
+		"version": version,
 		"limit": limit,
 	})
 	if not response["ok"]:
@@ -170,6 +172,11 @@ static func run_payload(stats: Dictionary, player_name: String) -> Dictionary:
 	var field_width := int(stats.get("field_width", 0))
 	if field_width > 0:
 		payload["field_width"] = field_width
+	# Since 0.6.0: close calls, the best combo and squirrels stomped. The
+	# server needs them to check scores that combos multiplied.
+	for key in ["near_misses", "best_combo", "stomps"]:
+		if stats.has(key):
+			payload[key] = maxi(0, int(stats[key]))
 	return payload
 
 

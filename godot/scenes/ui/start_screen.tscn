@@ -1,4 +1,4 @@
-[gd_scene load_steps=10 format=3 uid="uid://bp1st4chi0start"]
+[gd_scene load_steps=11 format=3 uid="uid://bp1st4chi0start"]
 
 [ext_resource type="Script" path="res://scripts/ui/start_screen.gd" id="1_start"]
 [ext_resource type="Script" path="res://scripts/ui/nut_portrait.gd" id="2_portrait"]
@@ -9,6 +9,7 @@
 [ext_resource type="Texture2D" path="res://assets/icons/speaker_on.svg" id="7_speaker"]
 [ext_resource type="Texture2D" path="res://assets/icons/fullscreen.svg" id="8_fullscreen"]
 [ext_resource type="Texture2D" path="res://assets/pistachio-seed.svg" id="9_seed"]
+[ext_resource type="Texture2D" path="res://assets/icons/calendar.svg" id="10_calendar"]
 
 [node name="StartScreen" type="Control"]
 layout_mode = 3
@@ -82,6 +83,12 @@ layout_mode = 2
 theme_type_variation = &"AccentButton"
 text = "Play"
 icon = ExtResource("3_play")
+
+[node name="DailyButton" type="Button" parent="Center/Column/Buttons"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Daily Challenge"
+icon = ExtResource("10_calendar")
 
 [node name="CharacterButton" type="Button" parent="Center/Column/Buttons"]
 unique_name_in_owner = true

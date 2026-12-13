@@ -33,6 +33,20 @@ static func build(stats: Dictionary) -> VBoxContainer:
 	var field_width := int(stats.get("field_width", 0))
 	if field_width > 0:
 		rows.append(["Field width", "%d px" % field_width])
+	# Since 0.6.0.
+	if stats.has("best_combo"):
+		rows.append(["Close calls", str(int(stats.get("near_misses", 0)))])
+		rows.append(["Best combo", str(int(stats.get("best_combo", 0)))])
+		rows.append(["Squirrels", "%d stomped" % int(stats.get("stomps", 0))])
+	var daily := str(stats.get("daily", ""))
+	if daily == "":
+		# Server entries carry the day in their board version.
+		var version := str(stats.get("version", ""))
+		if version.contains("-daily-"):
+			var day := version.get_slice("-daily-", 1)
+			daily = "%s-%s-%s" % [day.substr(0, 4), day.substr(4, 2), day.substr(6, 2)]
+	if daily != "":
+		rows.append(["Daily Challenge", Daily.display_date(daily)])
 	for row in rows:
 		grid.add_child(Ui.label(row[0], 16, KEY_COLOR))
 		var value := Ui.label(row[1], 18)

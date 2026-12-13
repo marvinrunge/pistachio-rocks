@@ -77,6 +77,14 @@ jump={
 , Object(InputEventJoypadButton,"device":-1,"button_index":11)
 ]
 }
+ability={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"device":-1,"physical_keycode":83)
+, Object(InputEventKey,"device":-1,"physical_keycode":4194322)
+, Object(InputEventJoypadButton,"device":-1,"button_index":2)
+, Object(InputEventJoypadButton,"device":-1,"button_index":12)
+]
+}
 toggle_mute={
 "deadzone": 0.5,
 "events": [Object(InputEventKey,"device":-1,"physical_keycode":77)

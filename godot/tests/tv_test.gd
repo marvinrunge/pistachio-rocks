@@ -62,14 +62,15 @@ func _run() -> void:
 func _check_input_map() -> void:
 	var keys := {
 		KEY_LEFT: "move_left", KEY_RIGHT: "move_right", KEY_UP: "jump", KEY_ENTER: "jump",
-		KEY_MENU: "pause", KEY_MEDIAPLAY: "pause", KEY_BACK: "back",
+		KEY_DOWN: "ability", KEY_MENU: "pause", KEY_MEDIAPLAY: "pause", KEY_BACK: "back",
 	}
 	for key in keys:
 		_expect(InputMap.event_is_action(_key(key, true), keys[key]),
 			"%s is %s" % [OS.get_keycode_string(key), keys[key]])
 	var buttons := {
 		JOY_BUTTON_A: "jump", JOY_BUTTON_DPAD_UP: "jump", JOY_BUTTON_DPAD_LEFT: "move_left",
-		JOY_BUTTON_DPAD_RIGHT: "move_right", JOY_BUTTON_START: "pause", JOY_BUTTON_BACK: "back",
+		JOY_BUTTON_DPAD_RIGHT: "move_right", JOY_BUTTON_DPAD_DOWN: "ability",
+		JOY_BUTTON_START: "pause", JOY_BUTTON_BACK: "back",
 	}
 	for button in buttons:
 		_expect(InputMap.event_is_action(_button(button, true), buttons[button]),
@@ -90,6 +91,7 @@ func _play_with_remote(screen: String) -> void:
 	_expect(_fit.safe_inset.x > 0.0 and _fit.safe_inset.y > 0.0, "%s: a TV keeps its edges clear" % screen)
 	_expect(_main.instructions_text(true).contains("Remote:") and not _main.instructions_text(true).contains("Touch:"),
 		"%s: How To Play explains the remote" % screen)
+	_expect(_main.instructions_text(true).contains("Down"), "%s: How To Play puts the ability on Down" % screen)
 
 	# The start screen: Select on the focused Play button starts a run.
 	_main._show_start()

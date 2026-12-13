@@ -9,9 +9,17 @@ extends Node2D
 ## 60 or 144 frames per second. Physics interpolation keeps the motion smooth in
 ## between. The field is as wide as the screen, but spawn rates and the Seismic
 ## Slam are tuned per [constant Consts.GAME_WIDTH] pixels, so every stretch of
-## that width is as busy as the classic 800 x 700 window.
+## that width is as busy as the classic 800 x 700 window. What hunts the nut
+## (squirrels, aimed lightning) appears at a set distance from it instead.
+##
+## Beyond surviving: near misses build a combo that multiplies the points of
+## rocks, slams and stomps, every nut has an active ability on the Down key,
+## quiet months may bring odd weather (see `Mutators`), and a Daily Challenge
+## plays a run that is the same for everyone (see `Daily`).
 
 const ElementScript := preload("res://scripts/element.gd")
+const SquirrelScript := preload("res://scripts/squirrel.gd")
+const FogScript := preload("res://scripts/fog_layer.gd")
 
 ## How long a jump press is remembered while the nut is still in the air.
 const JUMP_BUFFER_TIME := 0.15
@@ -26,6 +34,33 @@ const LIGHTNING_FLASH := 0.35
 const SLAM_REACH := Consts.GAME_WIDTH
 ## Points per rock a Seismic Slam smashes.
 const SLAM_POINTS := 10
+## A rock that lands this close beside the nut (gap between the two
+## hitboxes, in pixels) is a near miss: points and one more combo step.
+const NEAR_MISS_GAP := 16.0
+const NEAR_MISS_POINTS := 3
+## Combo counts at which the multiplier steps up to x2, x3, x4 and x5.
+const COMBO_STEPS := [5, 10, 20, 35]
+## Points for landing on a squirrel, and how high the nut bounces off it.
+const STOMP_POINTS := 25
+const STOMP_BOUNCE := 420.0
+## How far the nut's feet may sink into a squirrel and still count as landing on it.
+const STOMP_TOLERANCE := 14.0
+## A squirrel bite hurts like a 30 px rock.
+const BITE_DAMAGE := 3.0
+## Squirrels come out this far from the nut, from month 2 on in quiet months.
+const SQUIRREL_DISTANCE := 300.0
+const SQUIRREL_FIRST_MONTH := 2
+## Seconds before the first squirrel of a month and between squirrels; autumn
+## (squirrel season) sends them more often.
+const SQUIRREL_FIRST_DELAY := Vector2(4.0, 9.0)
+const SQUIRREL_INTERVAL := Vector2(12.0, 20.0)
+const SQUIRREL_AUTUMN_INTERVAL := Vector2(8.0, 14.0)
+## Aimed lightning in a thunderstorm: a marker follows the nut, stops and strikes.
+const HUNTER_TRACK := 1.6
+const HUNTER_LOCK := 0.7
+const HUNTER_SPEED := 240.0
+const HUNTER_WIDTH := 56.0
+const HUNTER_INTERVAL := Vector2(3.5, 6.0)
 ## Input kinds reported with a run, see [method input_kind].
 const INPUT_KINDS := ["keyboard", "gamepad", "touch"]
 ## The reported field width is rounded to this many pixels.
@@ -39,6 +74,8 @@ signal level_up(choices: Array)
 signal run_over(stats: Dictionary)
 ## Emitted when an in-run achievement reaches its target.
 signal achievement_completed(entry: Dictionary)
+## Emitted when a month with odd weather begins (see `Mutators`).
+signal mutator_started(mutator: Dictionary)
 
 @onready var background: Node2D = $Background
 @onready var ground: Node2D = $Ground
@@ -64,6 +101,23 @@ var wind_direction := 0
 var rocks_destroyed := 0
 var character_id := Characters.DEFAULT_ID
 var acquired_skills: Array = []
+## The odd weather of this month (see `Mutators`), or an empty string.
+var current_mutator := ""
+## The UTC date of a Daily Challenge run, or an empty string.
+var daily_date := ""
+
+# --- Combo ---
+## Near misses, stomps and slams in a row without taking damage.
+var combo := 0
+var best_combo := 0
+var near_misses := 0
+var stomps := 0
+
+# --- Ability (see `Abilities`) ---
+var ability: Dictionary = Abilities.LIST[0]
+## Seconds until the ability can be used again, and seconds it still lasts.
+var ability_cooldown := 0.0
+var ability_time := 0.0
 
 # --- Player stats ---
 var max_health := Consts.INITIAL_MAX_HEALTH
@@ -85,6 +139,14 @@ var achievements := Achievements.new()
 ## Purely visual randomness (particles, rock shapes, tints) uses the global
 ## generator, so a busy frame can never shift the run.
 var rng := RandomNumberGenerator.new()
+## The other streams of the run (see `Seeds`): water and snow, lucky blocks
+## and golden touches, and the run's plan (wind, skill offers).
+var _drop_rng := RandomNumberGenerator.new()
+var _luck_rng := RandomNumberGenerator.new()
+var _plan_rng := RandomNumberGenerator.new()
+## Squirrels and aimed lightning, drawn anew each month from the run seed.
+var _month_rng := RandomNumberGenerator.new()
+var _run_seed := 0
 
 var _game_width := Consts.GAME_WIDTH
 var _rock_timer := 0.0
@@ -107,11 +169,34 @@ var _input_device := ""
 var _input_steps: Dictionary = {}
 ## The widest field of this run, in case the window was resized while playing.
 var _widest_field := Consts.GAME_WIDTH
+var _ability_pending := false
+var _swipe_ability_pending := false
+## Last direction the nut walked, for the Dash.
+var _facing := 1.0
+var _pound_diving := false
+var _squirrel: Node2D
+var _squirrel_timer := 0.0
+var _fog: ColorRect
+## The nut's centre before the last simulation step, for the fog.
+var _nut_before := Vector2.ZERO
+## Aimed lightning: "" (waiting), "track" or "lock".
+var _hunter_phase := ""
+var _hunter_x := 0.0
+var _hunter_time := 0.0
+var _hunter_timer := 0.0
 
 
 func _ready() -> void:
 	achievements.completed.connect(_on_achievement_completed)
 	set_process(true)
+	_squirrel = SquirrelScript.new()
+	_squirrel.name = "Squirrel"
+	add_child(_squirrel)
+	move_child(_squirrel, elements_root.get_index() + 1)
+	_fog = FogScript.new()
+	_fog.name = "Fog"
+	add_child(_fog)
+	move_child(_fog, weather.get_index() + 1)
 	_refresh_width()
 	set_world_visible(false)
 
@@ -119,8 +204,10 @@ func _ready() -> void:
 ## Shows or hides everything except the animated background, so the menus can
 ## use the seasonal backdrop without a stray nut standing around.
 func set_world_visible(value: bool) -> void:
-	for node in [fountains, elements_root, player, particles, weather, floating_text]:
+	for node in [fountains, elements_root, player, particles, weather, floating_text, _squirrel]:
 		node.visible = value
+	if not value:
+		_fog.clear()
 
 
 ## Returns the menu backdrop to a calm spring day.
@@ -159,14 +246,17 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("jump"):
 		_jump_buffer = JUMP_BUFFER_TIME
+	elif event.is_action_pressed("ability"):
+		_ability_pending = true
 	elif event is InputEventScreenTouch:
 		_handle_touch(event)
 	elif event is InputEventScreenDrag:
 		_handle_drag(event)
 
 
-## Touch controls: hold a screen half to walk that way and
-## swipe up to jump. A swipe made in mid-air is kept until the nut lands.
+## Touch controls: hold a screen half to walk that way, swipe up to jump and
+## swipe down for the ability. A swipe up made in mid-air is kept until the
+## nut lands.
 func _handle_touch(event: InputEventScreenTouch) -> void:
 	if event.pressed:
 		_touch_sides.erase(event.index)
@@ -180,8 +270,12 @@ func _handle_touch(event: InputEventScreenTouch) -> void:
 func _handle_drag(event: InputEventScreenDrag) -> void:
 	if not _touch_origins.has(event.index):
 		return
-	if _touch_origins[event.index] - event.position.y > Consts.JUMP_SWIPE_THRESHOLD:
+	var swipe: float = _touch_origins[event.index] - event.position.y
+	if swipe > Consts.JUMP_SWIPE_THRESHOLD:
 		_swipe_jump_pending = true
+		_touch_origins.erase(event.index)
+	elif swipe < -Consts.JUMP_SWIPE_THRESHOLD:
+		_swipe_ability_pending = true
 		_touch_origins.erase(event.index)
 
 
@@ -206,13 +300,20 @@ func agility_stacks() -> int:
 
 
 ## Resets every system and begins a fresh run with `id` as the chosen character.
-## A `run_seed` of 0 or more replays the same random run (tests use it).
-func start_run(id: String, run_seed := -1) -> void:
+## A `run_seed` of 0 or more replays the same random run (tests and the Daily
+## Challenge use it); `daily` is the date of a Daily Challenge.
+func start_run(id: String, run_seed := -1, daily := "") -> void:
 	character_id = id
+	daily_date = daily
 	if run_seed >= 0:
-		rng.seed = run_seed
+		_run_seed = run_seed
 	else:
 		rng.randomize()
+		_run_seed = Seeds.positive(Seeds.mix(rng.seed, Time.get_ticks_usec()))
+	rng.seed = Seeds.stream(_run_seed, Seeds.Stream.HAZARDS)
+	_drop_rng.seed = Seeds.stream(_run_seed, Seeds.Stream.DROPS)
+	_luck_rng.seed = Seeds.stream(_run_seed, Seeds.Stream.LUCK)
+	_plan_rng.seed = Seeds.stream(_run_seed, Seeds.Stream.PLAN)
 	var character := Characters.get_by_id(id)
 
 	score = 0.0
@@ -224,6 +325,14 @@ func start_run(id: String, run_seed := -1) -> void:
 	wind_direction = 0
 	rocks_destroyed = 0
 	acquired_skills = []
+	current_mutator = ""
+	combo = 0
+	best_combo = 0
+	near_misses = 0
+	stomps = 0
+	ability = Abilities.for_character(id)
+	ability_cooldown = 0.0
+	ability_time = 0.0
 
 	stats = NutStats.new(character)
 	max_health = stats.value("health")
@@ -251,6 +360,9 @@ func start_run(id: String, run_seed := -1) -> void:
 	_clear_input()
 	_input_device = ""
 	_input_steps = {}
+	_facing = 1.0
+	_pound_diving = false
+	_reset_hunter()
 	position = Vector2.ZERO
 
 	_refresh_width()
@@ -260,9 +372,13 @@ func start_run(id: String, run_seed := -1) -> void:
 	floating_text.clear()
 	weather.clear()
 	fountains.clear()
+	_fog.clear()
+	_squirrel.vanish()
+	_begin_month_plan()
 	_sync_scenery(season, current_event, 0, 0.0)
 	background.regenerate(_game_width)
 	player.reset(id, _game_width * 0.5, max_health, max_health)
+	_nut_before = player.center()
 	# Start in place instead of sliding over from wherever the last run ended.
 	reset_physics_interpolation()
 	player.reset_physics_interpolation()
@@ -301,7 +417,35 @@ func apply_skill(skill: Dictionary) -> void:
 	season = Consts.season_for_month(month_counter)
 	_sync_scenery(season, current_event, wind_direction, time_in_month)
 	_start_event_if_due()
+	_begin_month_plan()
 	resume()
+	if current_mutator != "":
+		mutator_started.emit(Mutators.get_by_id(current_mutator))
+
+
+## Sets up the month's odd weather, squirrels and aimed lightning, all of which
+## follow from the run seed and the month alone.
+func _begin_month_plan() -> void:
+	current_mutator = Mutators.for_month(_run_seed, month_counter)
+	_fog.fade(current_mutator == "fog")
+	_month_rng = Seeds.generator(_run_seed, 3000 + month_counter)
+	_squirrel_timer = _month_rng.randf_range(SQUIRREL_FIRST_DELAY.x, SQUIRREL_FIRST_DELAY.y)
+	_reset_hunter()
+
+
+## The event and odd weather of the next month, for the skill screen:
+## `{icon, name, text, color}`, or an empty dictionary for a plain month.
+func forecast() -> Dictionary:
+	var next := month_counter + 1
+	var event := _event_for_month(next)
+	if event != "":
+		return {"icon": "event_%s" % event, "name": _event_display_name(event),
+			"text": "%s ahead" % _event_display_name(event), "color": Color8(252, 165, 165)}
+	var mutator := Mutators.get_by_id(Mutators.for_month(_run_seed, next))
+	if mutator.is_empty():
+		return {}
+	return {"icon": mutator["icon"], "name": mutator["name"],
+		"text": "Weather report: %s" % mutator["name"], "color": mutator["color"]}
 
 
 ## Continues a run that was halted for a skill choice or the pause menu.
@@ -314,6 +458,8 @@ func resume() -> void:
 func _clear_input() -> void:
 	_jump_buffer = 0.0
 	_swipe_jump_pending = false
+	_ability_pending = false
+	_swipe_ability_pending = false
 	_touch_sides.clear()
 	_touch_origins.clear()
 
@@ -348,6 +494,9 @@ func _process(delta: float) -> void:
 		return
 	particles.update(frame)
 	floating_text.update(frame)
+	# Between two simulation steps, like the nut itself.
+	var nut := _nut_before.lerp(player.center(), Engine.get_physics_interpolation_fraction())
+	_fog.follow(nut, Vector2(_game_width, get_viewport_rect().size.y), frame)
 
 
 ## One simulation step of 1/60 s (`physics/common/physics_ticks_per_second`).
@@ -365,12 +514,25 @@ func _physics_process(delta: float) -> void:
 	score += delta
 	_slow_timer = maxf(0.0, _slow_timer - delta)
 	player.frozen = _slow_timer > 0.0
+	# Slow Motion slows down everything but the nut and the calendar.
+	var world := delta
+	if ability["id"] == "slow" and ability_time > 0.0:
+		world *= Abilities.SLOW_FACTOR
 
 	_update_incoming_event()
+	_update_ability(delta)
+	_nut_before = player.center()
 	_update_player(delta)
-	_update_weather(delta)
-	_spawn_elements(delta)
-	_update_elements(delta)
+	if not running:
+		return
+	_update_squirrel(world)
+	if not running:
+		return
+	_update_weather(world)
+	if not running:
+		return
+	_spawn_elements(world)
+	_update_elements(world)
 	_update_fountains(delta)
 	_update_effects(delta)
 
@@ -393,6 +555,13 @@ func _update_player(delta: float) -> void:
 	var right := Input.is_action_pressed("move_right") or touch_direction > 0
 	if (left or right or wants_jump) and not _input_device.is_empty():
 		_input_steps[_input_device] = int(_input_steps.get(_input_device, 0)) + 1
+	if left != right:
+		_facing = -1.0 if left else 1.0
+	if player.curled:
+		# A Spike Ball stays put.
+		left = false
+		right = false
+		wants_jump = false
 	var effects: Array = player.update_physics(
 		delta,
 		left,
@@ -403,7 +572,8 @@ func _update_player(delta: float) -> void:
 		agility_stacks(),
 		current_event == "blizzard",
 		wind,
-		_game_width
+		_game_width,
+		Mutators.LOW_GRAVITY_SCALE if current_mutator == "lowGravity" else 1.0
 	)
 	if wants_jump and grounded_before:
 		_jump_buffer = 0.0
@@ -416,6 +586,8 @@ func _update_player(delta: float) -> void:
 			"dust":
 				particles.spawn_dust(effect["position"], effect["count"], effect["intensity"])
 			"landed":
+				if _pound_diving:
+					_ground_pound()
 				_try_seismic_slam()
 
 	_update_photosynthesis(delta)
@@ -452,42 +624,240 @@ func _try_seismic_slam() -> void:
 	Sfx.play_seismic_slam()
 	_shake_timer = 3.0
 	_shake_strength = 5.0
-	var reach := slam_window(player.center().x, _game_width)
-	particles.spawn_quake_wave(Vector2(player.center().x, Consts.GROUND_Y), reach.x, reach.y)
+	if _smash_rocks(slam_window(player.center().x, _game_width)) > 0:
+		_add_combo()
+
+
+## The Ground Pound ability: a small slam of [constant Abilities.POUND_REACH] px.
+func _ground_pound() -> void:
+	_pound_diving = false
+	Sfx.play_pound()
+	if _shake_timer < 0.6:
+		_shake_timer = 0.6
+		_shake_strength = 3.0
+	particles.spawn_dust(Vector2(player.center().x, Consts.GROUND_Y), 14, 90.0)
+	if _smash_rocks(slam_window(player.center().x, _game_width, Abilities.POUND_REACH)) > 0:
+		_add_combo()
+
+
+## Smashes every rock (not meteors) above the stretch `window.x` to
+## `window.y`, for [constant SLAM_POINTS] each. Returns how many it smashed.
+func _smash_rocks(window: Vector2) -> int:
+	particles.spawn_quake_wave(Vector2(player.center().x, Consts.GROUND_Y), window.x, window.y)
 	var destroyed := 0
 	for element in elements_root.get_children():
 		if element.is_queued_for_deletion() or element.kind != ElementScript.Kind.ROCK:
 			continue
 		var center: Vector2 = element.hitbox().get_center()
-		if center.x < reach.x or center.x > reach.y:
+		if center.x < window.x or center.x > window.y:
 			continue
-		score += SLAM_POINTS
 		destroyed += 1
+		_award(SLAM_POINTS, center)
 		particles.spawn_rock_burst(center, element.tint)
-		floating_text.add_score(SLAM_POINTS, center, false)
 		element.queue_free()
-	if destroyed > 0:
-		rocks_destroyed += destroyed
+	rocks_destroyed += destroyed
+	return destroyed
 
 
-## The stretch (`x` to `y`) a Seismic Slam at `center_x` clears: [constant
-## SLAM_REACH] wide, centred on the nut and pushed back inside the field at a wall.
-static func slam_window(center_x: float, width: float) -> Vector2:
-	var reach := minf(SLAM_REACH, width)
+## The stretch (`x` to `y`) a slam at `center_x` clears: `reach` wide
+## ([constant SLAM_REACH] for a Seismic Slam), centred on the nut and pushed
+## back inside the field at a wall.
+static func slam_window(center_x: float, width: float, reach := SLAM_REACH) -> Vector2:
+	reach = minf(reach, width)
 	var left := clampf(center_x - reach * 0.5, 0.0, width - reach)
 	return Vector2(left, left + reach)
+
+
+# --- Combo -------------------------------------------------------------------
+
+
+## The points multiplier for a combo of `count`: x1, then one more at every
+## step of [constant COMBO_STEPS].
+static func combo_multiplier(count: int) -> int:
+	var multiplier := 1
+	for step in COMBO_STEPS:
+		if count >= step:
+			multiplier += 1
+	return multiplier
+
+
+## Adds `points` times the combo multiplier to the score and shows them at
+## `at`. Returns the points added.
+func _award(points: int, at: Vector2, golden := false) -> int:
+	var total := points * combo_multiplier(combo)
+	score += total
+	floating_text.add_score(total, at, golden)
+	return total
+
+
+func _add_combo() -> void:
+	var before := combo_multiplier(combo)
+	combo += 1
+	best_combo = maxi(best_combo, combo)
+	var after := combo_multiplier(combo)
+	if after > before:
+		Sfx.play_combo()
+		floating_text.add("COMBO x%d!" % after, _player_label_anchor() - Vector2(0, 22), Color8(250, 204, 21), 1.2, 24)
+
+
+## Damage ends the combo.
+func _break_combo() -> void:
+	if combo >= COMBO_STEPS[0]:
+		floating_text.add("combo lost", _player_label_anchor() - Vector2(0, 22), Color8(252, 165, 165), 0.9, 15)
+	combo = 0
+
+
+# --- Ability -----------------------------------------------------------------
+
+
+## Counts the ability down and uses it when Down was pressed.
+func _update_ability(delta: float) -> void:
+	ability_cooldown = maxf(0.0, ability_cooldown - delta)
+	if ability_time > 0.0:
+		ability_time = maxf(0.0, ability_time - delta)
+		if ability_time <= 0.0:
+			_end_ability()
+	var pressed := _ability_pending or _swipe_ability_pending
+	_ability_pending = false
+	_swipe_ability_pending = false
+	if pressed and ability_cooldown <= 0.0 and _use_ability():
+		ability_cooldown = float(ability["cooldown"])
+		ability_time = float(ability["duration"])
+
+
+## Carries out the nut's ability. Returns false if it would do nothing right
+## now (a second jump on the ground, a drink with a full shell), so the press
+## is not wasted.
+func _use_ability() -> bool:
+	match ability["id"]:
+		"dash":
+			player.velocity.x = _facing * Abilities.DASH_SPEED
+			player.dash_time = float(ability["duration"])
+			Sfx.play_dash()
+			for i in 3:
+				particles.spawn_streak(player.center() + Vector2(0, (i - 1) * 10.0),
+					Vector2(-_facing * 300.0, 0.0), 2.0, Color(1, 1, 1, 0.6), 0.3)
+		"curl":
+			player.curled = true
+			Sfx.play_block()
+		"pound":
+			if player.is_on_ground():
+				_ground_pound()
+			else:
+				_pound_diving = true
+				player.velocity.y = maxf(player.velocity.y, Abilities.POUND_DIVE_SPEED)
+				player.velocity.x = 0.0
+		"magnet":
+			Sfx.play_water_collect()
+		"doubleJump":
+			if player.is_on_ground():
+				return false
+			player.velocity.y = -Abilities.DOUBLE_JUMP_STRENGTH
+			Sfx.play_jump()
+			particles.spawn_dust(Vector2(player.center().x, player.hitbox().end.y), 8, 50.0)
+		"slow":
+			Sfx.play_slow_motion()
+		"cap":
+			player.cap_shield = true
+			Sfx.play_block()
+		"milk":
+			if player.health >= max_health:
+				return false
+			var amount := snappedf(max_health * Abilities.MILK_HEAL, 0.1)
+			Sfx.play_water_collect()
+			particles.spawn_water_splash(player.center())
+			floating_text.add("+%s" % _format_number(amount), _player_label_anchor(), Color8(240, 249, 255))
+			if player.heal(amount):
+				achievements.add_progress("shellEvader")
+	return true
+
+
+func _end_ability() -> void:
+	match ability["id"]:
+		"curl":
+			player.curled = false
+		"cap":
+			player.cap_shield = false
+
+
+## Whether the ability is lasting right now (Spike Ball, Water Magnet, ...).
+func ability_active() -> bool:
+	return ability_time > 0.0
+
+
+## The Cap Shield takes one hit. Returns true if it did.
+func _use_cap_shield() -> bool:
+	if not player.cap_shield:
+		return false
+	player.cap_shield = false
+	ability_time = 0.0
+	Sfx.play_block()
+	floating_text.add("BLOCK!", _player_label_anchor(), Color8(96, 165, 250))
+	return true
+
+
+# --- Squirrels ---------------------------------------------------------------
+
+
+## Sends a squirrel now and then and settles what happens when it meets the nut.
+func _update_squirrel(delta: float) -> void:
+	var allowed := month_counter >= SQUIRREL_FIRST_MONTH and current_event == ""
+	if not _squirrel.is_active() and allowed:
+		_squirrel_timer -= delta
+		if _squirrel_timer <= 0.0:
+			_spawn_squirrel()
+	var center: Vector2 = player.center()
+	if _squirrel.update(delta, center.x, _game_width) == "out":
+		Sfx.play_squirrel()
+	if not _squirrel.can_touch():
+		return
+	var nut: Rect2 = player.hitbox()
+	var body: Rect2 = _squirrel.hitbox()
+	if not nut.intersects(body):
+		return
+	var away := 1.0 if _squirrel.x >= center.x else -1.0
+	var landed_on: bool = player.velocity.y > 0.0 and nut.end.y <= body.position.y + STOMP_TOLERANCE
+	if landed_on or player.curled:
+		stomps += 1
+		Sfx.play_stomp()
+		_award(STOMP_POINTS, body.get_center() - Vector2(0, 20))
+		_add_combo()
+		if landed_on:
+			player.velocity.y = -STOMP_BOUNCE
+		_squirrel.flee(away, true)
+		return
+	_squirrel.flee(away, false)
+	floating_text.add("BITE!", _player_label_anchor() - Vector2(0, 20), Color8(251, 146, 60))
+	_take_hit(maxf(1.0, roundf(BITE_DAMAGE * (1.0 + (month_counter - 1) * 0.1))), true)
+
+
+## Out of a burrow [constant SQUIRREL_DISTANCE] px to one side of the nut (the
+## other side if there is no room), so it is the same chase on every screen.
+func _spawn_squirrel() -> void:
+	var interval := SQUIRREL_AUTUMN_INTERVAL if season == "autumn" else SQUIRREL_INTERVAL
+	_squirrel_timer = _month_rng.randf_range(interval.x, interval.y)
+	var center: float = player.center().x
+	var side := -1.0 if _month_rng.randf() < 0.5 else 1.0
+	var margin: float = SquirrelScript.BODY.x
+	var x := center + side * SQUIRREL_DISTANCE
+	if x < margin or x > _game_width - margin:
+		x = center - side * SQUIRREL_DISTANCE
+	if x < margin or x > _game_width - margin:
+		# A narrow field: as far away as it gets.
+		x = margin if center > _game_width * 0.5 else _game_width - margin
+	_squirrel.emerge(x, month_counter)
 
 
 # --- Elements ----------------------------------------------------------------
 
 
 ## Spawns per second on a field `width` px wide: `rocks` (meteors during a
-## meteor shower) and `drops` (water or snow).
+## meteor shower, hailstones in a month of Hail) and `drops` (water or snow).
 ##
 ## The pacing is defined for the classic 800 px field, caps included, and then
 ## multiplied by the number of 800 px stretches, so every stretch of a wide
 ## screen is exactly as busy as the classic window.
-static func spawn_rates(month: int, event: String, width: float, water_interval: float) -> Dictionary:
+static func spawn_rates(month: int, event: String, width: float, water_interval: float, mutator := "") -> Dictionary:
 	var rock_interval := maxf(
 		Consts.ELEMENT_SPAWN_INTERVAL * pow(0.92, month - 1), Consts.MIN_ELEMENT_SPAWN_INTERVAL
 	)
@@ -502,13 +872,16 @@ static func spawn_rates(month: int, event: String, width: float, water_interval:
 	if event == "thunderstorm":
 		drop_interval /= 3.0
 	var stretches := width / Consts.GAME_WIDTH
-	return {"rocks": stretches / rock_interval, "drops": stretches / drop_interval}
+	var rocks := stretches / rock_interval
+	if mutator == "hail":
+		rocks *= Mutators.HAIL_RATE
+	return {"rocks": rocks, "drops": stretches / drop_interval}
 
 
 ## The timers count spawns, not seconds, and keep the remainder, so the rates
 ## stay exact whatever the width (and after a resize).
 func _spawn_elements(delta: float) -> void:
-	var rates := spawn_rates(month_counter, current_event, _game_width, water_spawn_interval)
+	var rates := spawn_rates(month_counter, current_event, _game_width, water_spawn_interval, current_mutator)
 	_rock_timer += delta * rates["rocks"]
 	while _rock_timer >= 1.0:
 		_rock_timer -= 1.0
@@ -531,6 +904,11 @@ func _spawn_hazard() -> void:
 		speed_multiplier = 1.5
 	elif current_event == "earthquake":
 		size = rng.randf_range(Consts.MIN_ELEMENT_SIZE, 25.0)
+	elif current_mutator == "hail":
+		size = rng.randf_range(Mutators.HAIL_MIN_SIZE, Mutators.HAIL_MAX_SIZE)
+		speed_multiplier = Mutators.HAIL_SPEED
+	if current_mutator == "lowGravity":
+		speed_multiplier *= Mutators.LOW_GRAVITY_FALL
 
 	var damage_multiplier := 1.0 + (month_counter - 1) * 0.1
 	var base_damage: int = int(round(size / 10.0))
@@ -545,12 +923,18 @@ func _spawn_hazard() -> void:
 		* speed_multiplier
 	)
 
-	_add_element(kind, size, speed, damage, _hazard_color(damage_multiplier))
+	_add_element(rng, kind, size, speed, damage, _hazard_color(damage_multiplier))
 
 
-## Rocks darken and redden as their damage multiplier grows. The tint is only
-## looks, so it uses the global random generator.
+## Rocks darken and redden as their damage multiplier grows; gold rain gilds
+## them and hail is icy. The tint is only looks, so it uses the global random
+## generator.
 func _hazard_color(damage_multiplier: float) -> Color:
+	match current_mutator:
+		"goldRain":
+			return Color8(234 + randi() % 16, 179 + randi() % 30, 8 + randi() % 30)
+		"hail":
+			return Color8(214 + randi() % 20, 236 + randi() % 14, 250)
 	if damage_multiplier <= 1.5:
 		match season:
 			"summer":
@@ -578,12 +962,13 @@ func _spawn_drop() -> void:
 			size *= 1.3
 		"winter":
 			kind = ElementScript.Kind.SNOW
-	_add_element(kind, size, Consts.MIN_ELEMENT_SPEED, 0, Color.TRANSPARENT)
+	_add_element(_drop_rng, kind, size, Consts.MIN_ELEMENT_SPEED, 0, Color.TRANSPARENT)
 
 
-func _add_element(kind: int, size: float, speed: float, damage: int, tint: Color) -> void:
+## Drops an element at a random place, drawn from `generator`.
+func _add_element(generator: RandomNumberGenerator, kind: int, size: float, speed: float, damage: int, tint: Color) -> void:
 	var element := ElementScript.new()
-	element.position = Vector2(rng.randf() * maxf(1.0, _game_width - size), -size)
+	element.position = Vector2(generator.randf() * maxf(1.0, _game_width - size), -size)
 	elements_root.add_child(element)
 	element.reset_physics_interpolation()
 	element.setup(kind, size, fall_speed(speed, size), damage, tint)
@@ -597,11 +982,17 @@ static func fall_speed(speed: float, size: float) -> float:
 
 func _update_elements(delta: float) -> void:
 	var player_rect: Rect2 = player.hitbox()
+	var magnet: bool = ability["id"] == "magnet" and ability_time > 0.0
+	var nut_x: float = player.center().x
 	var consumed := false
 	for element in elements_root.get_children():
 		if element.is_queued_for_deletion():
 			continue
 		element.advance(delta)
+		if magnet and not element.is_hazard():
+			var center: float = element.position.x + element.size * 0.5
+			if absf(center - nut_x) < Abilities.MAGNET_RANGE:
+				element.position.x += move_toward(center, nut_x, Abilities.MAGNET_SPEED * delta) - center
 		if not consumed and running and player_rect.intersects(element.hitbox()):
 			consumed = true
 			_resolve_player_collision(element)
@@ -618,13 +1009,13 @@ func _resolve_player_collision(element: Node2D) -> void:
 	var center: Vector2 = element.hitbox().get_center()
 	if element.is_hazard():
 		var points: int = maxi(1, int(round(element.size / 10.0)))
-		var golden := golden_touch_chance > 0.0 and rng.randf() < golden_touch_chance
+		var lucky := golden_touch_chance > 0.0 and _luck_rng.randf() < golden_touch_chance
+		var golden := lucky or current_mutator == "goldRain"
 		if golden:
 			points *= 10
 			Sfx.play_golden_touch()
-		score += points
 		rocks_destroyed += 1
-		floating_text.add_score(points, center, golden)
+		_award(points, center, golden)
 		particles.spawn_rock_burst(center, element.tint, golden)
 		achievements.add_progress("rockBreaker")
 
@@ -633,13 +1024,10 @@ func _resolve_player_collision(element: Node2D) -> void:
 		else:
 			Sfx.play_impact(element.size)
 
-		var blockable: bool = element.kind != ElementScript.Kind.METEOR
-		if blockable and block_chance > 0.0 and rng.randf() < block_chance:
-			Sfx.play_block()
-			floating_text.add("BLOCK!", _player_label_anchor(), Color8(96, 165, 250))
+		if player.curled:
+			# It bounces off the spikes.
 			return
-		var damage := float(element.damage) * (1.0 - damage_reduction)
-		_damage_player(snappedf(damage, 0.1), Color8(239, 68, 68))
+		_take_hit(float(element.damage), element.kind != ElementScript.Kind.METEOR)
 		return
 
 	# Water and snow heal, snow additionally freezes the nut for a moment.
@@ -665,6 +1053,8 @@ func _resolve_ground_collision(element: Node2D) -> void:
 	var center := Vector2(
 		element.position.x + element.size * 0.5, Consts.GROUND_Y - element.size * 0.5
 	)
+	if element.is_hazard() and running:
+		_check_near_miss(element)
 	if element.kind == ElementScript.Kind.METEOR:
 		Sfx.play_meteor_impact()
 		weather.add_patch(element.position.x, element.size)
@@ -676,6 +1066,24 @@ func _resolve_ground_collision(element: Node2D) -> void:
 		particles.spawn_water_splash(Vector2(center.x, Consts.GROUND_Y))
 
 
+## A rock that lands right beside the nut, or under it while it jumps, is a
+## near miss: [constant NEAR_MISS_POINTS] and one more combo step.
+func _check_near_miss(element: Node2D) -> void:
+	var nut: Rect2 = player.hitbox()
+	var left: float = element.position.x
+	var right: float = left + element.size
+	var gap := maxf(left - nut.end.x, nut.position.x - right)
+	if gap > NEAR_MISS_GAP:
+		return
+	near_misses += 1
+	Sfx.play_near_miss()
+	_add_combo()
+	var total := NEAR_MISS_POINTS * combo_multiplier(combo)
+	score += total
+	floating_text.add("CLOSE! +%d" % total, Vector2(element.position.x + element.size * 0.5, Consts.GROUND_Y - 30.0),
+		Color8(125, 211, 252), 0.9, 17)
+
+
 func _clear_elements() -> void:
 	for element in elements_root.get_children():
 		element.queue_free()
@@ -684,11 +1092,24 @@ func _clear_elements() -> void:
 # --- Damage and death --------------------------------------------------------
 
 
+## A rock, meteor or squirrel bite of `damage`. The Cap Shield or a lucky
+## block (not against meteors) stops it; the chestnut's husk blunts it.
+func _take_hit(damage: float, blockable: bool) -> void:
+	if _use_cap_shield():
+		return
+	if blockable and block_chance > 0.0 and _luck_rng.randf() < block_chance:
+		Sfx.play_block()
+		floating_text.add("BLOCK!", _player_label_anchor(), Color8(96, 165, 250))
+		return
+	_damage_player(snappedf(damage * (1.0 - damage_reduction), 0.1), Color8(239, 68, 68))
+
+
 ## Rock and meteor hits. At 0 HP every hit breaks the next shell stage
 ## (reinforced shell -> half shell -> naked) and a hit on the naked seed is fatal.
 func _damage_player(amount: float, color: Color) -> void:
 	if amount <= 0.0:
 		return
+	_break_combo()
 	floating_text.add("-%s" % _format_number(amount), _player_label_anchor(), color)
 	var remaining: float = maxf(0.0, player.health - amount)
 	if remaining > 0.0:
@@ -709,6 +1130,9 @@ func _damage_player(amount: float, color: Color) -> void:
 ## whole shell at once and a strike on the naked seed ends the run outright,
 ## extra lives or not (web behaviour).
 func _strike_player() -> void:
+	if _use_cap_shield():
+		return
+	_break_combo()
 	if player.is_naked:
 		_finish_run()
 		return
@@ -732,6 +1156,8 @@ func _burn_player(amount: float) -> void:
 	if player.health <= 0.0:
 		return
 	var damage: float = minf(amount, player.health)
+	if combo > 0:
+		_break_combo()
 	_fire_damage_accumulator += damage
 	if _fire_damage_accumulator >= 1.0:
 		var shown := floorf(_fire_damage_accumulator)
@@ -776,10 +1202,15 @@ func _finish_run() -> void:
 		"final_speed": max_speed,
 		"acquired_skills": acquired_skills.map(func(skill): return skill["id"]),
 		"character_id": character_id,
-		"version": Consts.GAME_VERSION,
+		# A Daily Challenge goes to the board of its day.
+		"version": Daily.board_version(daily_date) if daily_date != "" else Consts.GAME_VERSION,
 		"achievements": achievements.completed_entries(),
 		"input": dominant_input(),
 		"field_width": field_width(),
+		"near_misses": near_misses,
+		"best_combo": best_combo,
+		"stomps": stomps,
+		"daily": daily_date,
 	})
 
 
@@ -808,7 +1239,7 @@ func _start_event_if_due() -> void:
 	current_event = _event_for_month(month_counter)
 	match current_event:
 		"storm":
-			wind_direction = -1 if rng.randf() < 0.5 else 1
+			wind_direction = -1 if _plan_rng.randf() < 0.5 else 1
 			background.add_storm_clouds(10)
 			Sfx.play_storm()
 		"thunderstorm":
@@ -824,6 +1255,7 @@ func _clear_event_effects() -> void:
 	current_event = ""
 	wind_direction = 0
 	incoming_event = ""
+	_reset_hunter()
 	_sync_scenery(season, "", 0, time_in_month)
 	background.clear_storm_clouds()
 	weather.clear()
@@ -883,6 +1315,7 @@ func _update_weather(delta: float) -> void:
 				weather.add_strike(rng.randf() * maxf(1.0, _game_width - 50.0), 40.0 + rng.randf() * 20.0)
 			if randf() < delta * 0.3:
 				Sfx.play_thunder()
+			_update_hunter(delta)
 		"earthquake":
 			if randf() < delta * 20.0:
 				particles.spawn_dust(
@@ -918,6 +1351,46 @@ func _update_weather(delta: float) -> void:
 		_burn_player(FIRE_DAMAGE_PER_SECOND * delta)
 
 
+## Aimed lightning: every few seconds a marker follows the nut for
+## [constant HUNTER_TRACK] s, stops for [constant HUNTER_LOCK] s and strikes
+## there. Walking away while it has stopped is enough.
+func _update_hunter(delta: float) -> void:
+	var nut_x: float = player.center().x
+	match _hunter_phase:
+		"":
+			_hunter_timer -= delta
+			if _hunter_timer <= 0.0:
+				_hunter_phase = "track"
+				_hunter_time = 0.0
+				_hunter_x = nut_x
+		"track":
+			_hunter_time += delta
+			_hunter_x = move_toward(_hunter_x, nut_x, HUNTER_SPEED * delta)
+			if _hunter_time >= HUNTER_TRACK:
+				_hunter_phase = "lock"
+				_hunter_time = 0.0
+		"lock":
+			_hunter_time += delta
+			if _hunter_time >= HUNTER_LOCK:
+				weather.add_strike(_hunter_x - HUNTER_WIDTH * 0.5, HUNTER_WIDTH, true)
+				_hunter_phase = ""
+				_hunter_timer = _month_rng.randf_range(HUNTER_INTERVAL.x, HUNTER_INTERVAL.y)
+	var progress := 0.0
+	if _hunter_phase == "track":
+		progress = _hunter_time / HUNTER_TRACK
+	elif _hunter_phase == "lock":
+		progress = _hunter_time / HUNTER_LOCK
+	weather.set_hunter(_hunter_phase, _hunter_x, HUNTER_WIDTH, progress)
+
+
+func _reset_hunter() -> void:
+	_hunter_phase = ""
+	_hunter_time = 0.0
+	_hunter_timer = HUNTER_INTERVAL.x * 0.5
+	if weather != null:
+		weather.set_hunter("", 0.0, 0.0, 0.0)
+
+
 # --- Rewards and effects -----------------------------------------------------
 
 
@@ -947,7 +1420,11 @@ func _update_effects(delta: float) -> void:
 	position = offset
 
 	_flash = maxf(0.0, _flash - delta * 4.0)
-	flash_rect.color = Color(1, 1, 1, _flash)
+	if ability["id"] == "slow" and ability_time > 0.0 and _flash < 0.12:
+		# Slow Motion tints the world blue.
+		flash_rect.color = Color(0.55, 0.7, 1.0, 0.12)
+	else:
+		flash_rect.color = Color(1, 1, 1, _flash)
 
 
 func _on_achievement_completed(entry: Dictionary) -> void:
@@ -969,7 +1446,9 @@ func _begin_level_up() -> void:
 	running = false
 	incoming_event = ""
 	_clear_event_effects()
-	level_up.emit(Skills.roll_choices(month_counter, block_chance, rng))
+	_squirrel.vanish()
+	_fog.fade(false)
+	level_up.emit(Skills.roll_choices(month_counter, block_chance, _plan_rng))
 
 
 ## Follows the window width. When the window gets narrower, whatever is left

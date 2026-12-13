@@ -12,8 +12,20 @@ Survive as many months as you can. Falling rocks crack your shell; smash them wh
 [b][color=#a3e635]Shell and seed[/color][/b]
 Your shell takes the damage. When it breaks, the bare seed is left and the next rock is fatal. Water drops heal and can regrow a broken shell; snow heals too but slows you down for a moment.
 
+[b][color=#a3e635]Close calls and combos[/color][/b]
+A rock that lands right next to you is a close call: points, and your combo grows. Stomping a squirrel and a Seismic Slam add to it too. At a combo of 5, 10, 20 and 35 every point from rocks, slams, stomps and close calls is worth x2 up to x5. Taking damage ends the combo.
+
+[b][color=#a3e635]Abilities[/color][/b]
+Every nut has an ability on [b]Down[/b] that recharges after use: the pistachio dashes, the chestnut curls into a spike ball, the walnut pounds the ground, the hazelnut pulls in water, the almond jumps twice, the peanut slows time, the acorn raises its cap as a shield and the coconut drinks its milk.
+
+[b][color=#a3e635]Squirrels[/color][/b]
+From the second month on, squirrels dig out of the lawn and chase you. Jump over them or land on them to scare them off; if one catches you, it bites.
+
 [b][color=#a3e635]Seasons and events[/color][/b]
-Every month you survive lets you pick a skill. The third month of every season brings an event: storms push you around, thunderstorms strike with lightning, earthquakes shake rocks loose, blizzards freeze the ground and meteor showers set it on fire.
+Every month you survive lets you pick a skill. The third month of every season brings an event: storms push you around, thunderstorms strike with lightning (watch for the marker that follows you and get out of the way once it stops), earthquakes shake rocks loose, blizzards freeze the ground and meteor showers set it on fire. Other months may bring odd weather, announced by a weather report: Gold Rain, Low Gravity, Hail or Fog.
+
+[b][color=#a3e635]Daily Challenge[/color][/b]
+Once a day everyone plays the same run with the same nut: same weather, same squirrels and, on a field of the same width, the same rocks. It has its own leaderboard for the day.
 
 [b][color=#a3e635]Nuts and skills[/color][/b]
 Every nut has its own base values for shell, speed and water healing, plus perks such as an extra life or a chance to block. Skills add a percentage of your nut's base value, so a tough nut grows tougher and a fast nut faster. Finish the challenge on a locked card to unlock that nut.
@@ -24,14 +36,14 @@ Rain Dancer spawns a healing fountain, Rock Breaker charges a Seismic Slam for y
 ## Back requests this few frames apart are one press (see [method _go_back]).
 const BACK_REPEAT_FRAMES := 3
 
-const CONTROLS_TEXT := """Keyboard: [b]A / D[/b] or the [b]arrow keys[/b] to move, [b]Space, W, Up[/b] or [b]Enter[/b] to jump.
-Touch: hold the left or right half of the screen to walk, swipe up to jump.
-Gamepad: left stick or D-pad to move, bottom face button or [b]Up[/b] to jump.
+const CONTROLS_TEXT := """Keyboard: [b]A / D[/b] or the [b]arrow keys[/b] to move, [b]Space, W, Up[/b] or [b]Enter[/b] to jump, [b]S[/b] or [b]Down[/b] for your nut's ability.
+Touch: hold the left or right half of the screen to walk, swipe up to jump, swipe down for the ability.
+Gamepad: left stick or D-pad to move, bottom face button or [b]Up[/b] to jump, left face button or [b]Down[/b] for the ability.
 [b]Esc / P / Start[/b] pauses, [b]M[/b] mutes, [b]F / F11[/b] toggles full screen."""
 
-const TV_CONTROLS_TEXT := """Remote: [b]Left / Right[/b] to move, [b]Up[/b] or the [b]Select[/b] button to jump. Tap Up, then steer in the air.
+const TV_CONTROLS_TEXT := """Remote: [b]Left / Right[/b] to move, [b]Up[/b] or the [b]Select[/b] button to jump, [b]Down[/b] for your nut's ability. Tap Up, then steer in the air.
 [b]Back, Menu[/b] or [b]Play[/b] pauses; [b]Back[/b] also leaves every menu.
-Gamepad: left stick or D-pad to move, bottom face button or [b]Up[/b] to jump, [b]Start[/b] pauses."""
+Gamepad: left stick or D-pad to move, bottom face button or [b]Up[/b] to jump, left face button or [b]Down[/b] for the ability, [b]Start[/b] pauses."""
 
 const ABOUT_TEXT := """[b]Pistachio[/b] — a small arcade game about a nut that has to survive a year of falling rocks, storms, heat waves and blizzards. Made with Godot 4.
 
@@ -67,6 +79,7 @@ func _ready() -> void:
 	_game.level_up.connect(_on_level_up)
 	_game.run_over.connect(_on_run_over)
 	_game.achievement_completed.connect(_hud.show_achievement)
+	_game.mutator_started.connect(_hud.show_report)
 	_hud.pause_pressed.connect(_pause)
 
 	_start_screen.action.connect(_on_start_action)
@@ -218,6 +231,8 @@ func _on_start_action(id: String) -> void:
 	match id:
 		"PlayButton":
 			_start_run()
+		"DailyButton":
+			_start_run(Daily.today())
 		"CharacterButton":
 			_character_select.present(SaveData.get_selected_character())
 			_set_screen(Screen.CHARACTER_SELECT)
@@ -226,17 +241,24 @@ func _on_start_action(id: String) -> void:
 			_high_scores_screen.present()
 			_set_screen(Screen.HIGH_SCORES)
 		"InstructionsButton":
-			_info_screen.show_content("How To Play", INSTRUCTIONS_TEXT)
+			_info_screen.show_content("How To Play", instructions_text(ScreenFit.tv))
 			_set_screen(Screen.INFO)
 		"AboutButton":
 			_info_screen.show_content("About", ABOUT_TEXT)
 			_set_screen(Screen.INFO)
 
 
-func _start_run() -> void:
-	var character := SaveData.get_selected_character()
-	_game.start_run(character)
-	Leaderboard.begin_run(character)
+## Starts a run with the chosen nut, or the Daily Challenge of `daily` (a UTC
+## date) with the day's nut and seed.
+func _start_run(daily := "") -> void:
+	if daily == "":
+		var character := SaveData.get_selected_character()
+		_game.start_run(character)
+		Leaderboard.begin_run(character)
+	else:
+		var character := Daily.character_for(daily)
+		_game.start_run(character, Daily.seed_for(daily), daily)
+		Leaderboard.begin_run(character, Daily.board_version(daily))
 	_hud.reset()
 	_set_screen(Screen.PLAYING)
 
@@ -275,7 +297,7 @@ func _on_hud_changed() -> void:
 
 func _on_level_up(choices: Array) -> void:
 	Sfx.play_level_up()
-	_level_up_screen.present(_game.month_counter, choices, _game.stats, _game.photosynthesis_level)
+	_level_up_screen.present(_game.month_counter, choices, _game.stats, _game.photosynthesis_level, _game.forecast())
 	_set_screen(Screen.LEVEL_UP)
 
 
@@ -288,6 +310,8 @@ func _on_run_over(stats: Dictionary) -> void:
 	Sfx.play_game_over()
 	_last_stats = stats
 	var unlocked := SaveData.record_run(stats)
+	if str(stats.get("daily", "")) != "":
+		SaveData.record_daily(stats["daily"], int(stats["score"]))
 	_name_entry_screen.present(stats, unlocked)
 	_set_screen(Screen.NAME_ENTRY)
 
@@ -299,7 +323,7 @@ func _on_name_submitted(player_name: String) -> void:
 	entry["date"] = Time.get_datetime_string_from_system(true)
 	_last_rank = SaveData.add_high_score(entry)
 	var posting := Leaderboard.is_enabled() and SaveData.get_post_online()
-	_high_scores_screen.present_after_run(_last_rank, posting)
+	_high_scores_screen.present_after_run(_last_rank, posting, str(_last_stats.get("daily", "")))
 	_set_screen(Screen.HIGH_SCORES)
 	if posting:
 		Leaderboard.post_run(_last_stats, player_name)

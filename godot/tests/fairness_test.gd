@@ -12,6 +12,7 @@ extends SceneTree
 ##   narrower upright field just as many per pixel;
 ## - a Seismic Slam smashes the same number of rocks, in the middle and at
 ##   either wall;
+## - a squirrel digs out the same distance from the nut;
 ## - the HUD keeps to a strip at the top and the lawn, or sits below the ground
 ##   line; upright, the lawn takes at most a third of the screen.
 ##
@@ -19,8 +20,9 @@ extends SceneTree
 ## it only ever sits on the ground below the HUD.
 ##
 ## Frame rates: the test starts itself again with `--fixed-fps` 30, 60 and 144
-## (`-- --replay`) and plays the same seeded, scripted run each time. Score,
-## shell, position, jump height and every other result must match to the bit.
+## (`-- --replay`) and plays the same seeded, scripted run each time, ability
+## presses included. Score, shell, position, jump height, combos, squirrels and
+## every other result must match to the bit.
 
 const ElementScript := preload("res://scripts/element.gd")
 
@@ -40,8 +42,9 @@ const REPLAY_SEED := 2024
 const STEP := 1.0 / 60.0
 ## Simulated seconds per spawn sample.
 const SAMPLE_SECONDS := 600
-## [month, event] pairs: a quiet start, a late month at the spawn cap, and events.
-const SAMPLES := [[1, ""], [20, ""], [6, "thunderstorm"], [20, "meteorShower"]]
+## [month, event, mutator]: a quiet start, a late month at the spawn cap,
+## events and a month of hail.
+const SAMPLES := [[1, "", ""], [20, "", ""], [6, "thunderstorm", ""], [20, "meteorShower", ""], [8, "", "hail"]]
 ## Spawn timers are exact, so the totals may only differ by a spawn or two.
 const TOTAL_TOLERANCE := 0.01
 ## Rocks land at random places, so one 800 px stretch is a statistical sample.
@@ -95,6 +98,7 @@ func _run() -> void:
 		_check_hint(window, label)
 		_check_spawns(label)
 		_check_slam(label)
+		_check_squirrel(label)
 	_game.stop()
 	_check_fall_time()
 	_check_run_report()
@@ -190,11 +194,13 @@ func _check_spawns(label: String) -> void:
 	for sample in SAMPLES:
 		var month: int = sample[0]
 		var event: String = sample[1]
-		var name := "%s, month %d%s" % [label, month, (" " + event) if event != "" else ""]
+		var mutator: String = sample[2]
+		var name := "%s, month %d%s" % [label, month, (" " + event + mutator) if event + mutator != "" else ""]
 		_game.start_run(Characters.DEFAULT_ID, 7)
 		_game.stop()
 		_game.month_counter = month
 		_game.current_event = event
+		_game.current_mutator = mutator
 		var rocks := 0
 		var rocks_in_stretch := 0
 		var stretch_width := minf(Consts.GAME_WIDTH, width)
@@ -217,13 +223,13 @@ func _check_spawns(label: String) -> void:
 				element.free()
 		_expect(spawn_heights_ok, "%s: everything starts just above the top edge" % name)
 
-		var rates: Dictionary = _game.spawn_rates(month, event, width, _game.water_spawn_interval)
+		var rates: Dictionary = _game.spawn_rates(month, event, width, _game.water_spawn_interval, mutator)
 		var rocks_per_second := rocks / float(SAMPLE_SECONDS)
 		var drops_per_second := drops / float(SAMPLE_SECONDS)
 		_expect_close(rocks_per_second, rates["rocks"], TOTAL_TOLERANCE, "%s: rocks per second follow spawn_rates" % name)
 		_expect_close(drops_per_second, rates["drops"], TOTAL_TOLERANCE, "%s: drops per second follow spawn_rates" % name)
 
-		var key := "%d|%s" % [month, event]
+		var key := "%d|%s|%s" % [month, event, mutator]
 		var per_stretch := {
 			"rocks": rocks_per_second / stretches,
 			"drops": drops_per_second / stretches,
@@ -274,6 +280,29 @@ func _check_slam(label: String) -> void:
 		_expect(is_equal_approx(_game.score, expected * _game.SLAM_POINTS),
 			"%s: a slam at the %s scores %d points" % [label, spot, expected * _game.SLAM_POINTS])
 		_game._clear_elements()
+
+
+## A squirrel comes out the same distance from the nut on every field, or as
+## far away as a narrow field allows.
+func _check_squirrel(label: String) -> void:
+	var width: float = _game._game_width
+	var squirrel: Node2D = _game._squirrel
+	var margin: float = squirrel.BODY.x
+	for spot in [0.0, 0.5, 1.0]:
+		_game.start_run(Characters.DEFAULT_ID, 11)
+		_game.stop()
+		var player: Node2D = _game.player
+		player.position.x = (width - player.shelled_size().x) * spot
+		var center: float = player.center().x
+		_game.month_counter = 2
+		_game._spawn_squirrel()
+		var distance := absf(squirrel.x - center)
+		var room := maxf(center - margin, width - margin - center)
+		var expected := minf(_game.SQUIRREL_DISTANCE, room)
+		_expect(is_equal_approx(distance, expected),
+			"%s: a squirrel comes out %.0f px from a nut at %d%% (got %.1f)" % [label, expected, int(spot * 100.0), distance])
+		_expect(squirrel.x >= margin and squirrel.x <= width - margin, "%s: and on the field" % label)
+		squirrel.vanish()
 
 
 # --- Balance -------------------------------------------------------------------
@@ -340,11 +369,13 @@ func _check_frame_rates() -> void:
 			printerr(text)
 			continue
 		var result: Dictionary = results[fps]
-		print("%d fps: score %s, month %d, rocks %d, drops %d, revives %d, jump %.4f px" % [
+		print("%d fps: score %s, month %d, rocks %d, drops %d, revives %d, jump %.4f px, close calls %d, best combo %d, stomps %d, dashes %d" % [
 			fps, result["score"], int(result["month"]), int(result["rocks"]), int(result["drops"]),
-			int(result["revives"]), float(result["jump"])])
+			int(result["revives"]), float(result["jump"]), int(result["near_misses"]),
+			int(result["best_combo"]), int(result["stomps"]), int(result["dashes"])])
 		_expect(int(result["month"]) >= 7, "%d fps: the replay reaches month 7" % fps)
 		_expect(int(result["rocks"]) > 0 and int(result["drops"]) > 0, "%d fps: the replay smashes rocks and drinks" % fps)
+		_expect(int(result["near_misses"]) > 0 and int(result["dashes"]) > 0, "%d fps: the replay has close calls and dashes" % fps)
 		_expect(absf(float(result["jump"]) - JUMP_HEIGHT) < 0.01,
 			"%d fps: a jump is %.0f px high (got %.4f)" % [fps, JUMP_HEIGHT, float(result["jump"])])
 	if results.size() == FRAME_RATES.size():
@@ -384,6 +415,7 @@ class ReplayDriver extends Node:
 	var result: Dictionary = {}
 	var _step := 0
 	var _highest := 0.0
+	var dashes := 0
 
 	func _init() -> void:
 		process_physics_priority = -100
@@ -393,7 +425,9 @@ class ReplayDriver extends Node:
 			return
 		var player: Node2D = game.player
 		var ground_top: float = Consts.GROUND_Y - player.shelled_size().y
-		_highest = maxf(_highest, ground_top - player.position.y)
+		# Low Gravity jumps higher on purpose: the plain jump is measured.
+		if game.current_mutator != "lowGravity":
+			_highest = maxf(_highest, ground_top - player.position.y)
 		if _step == steps_to_play:
 			game.stop()
 			_release()
@@ -404,6 +438,11 @@ class ReplayDriver extends Node:
 		_press("move_right", phase < 110)
 		_press("move_left", phase >= 120 and phase < 230)
 		_press("jump", _step % 53 == 0)
+		# The ability key, as the input handler would pass it on.
+		if _step % 151 == 75:
+			if game.ability_cooldown <= 0.0:
+				dashes += 1
+			game._ability_pending = true
 		_step += 1
 
 	func _press(action: String, pressed: bool) -> void:
@@ -428,6 +467,8 @@ class ReplayDriver extends Node:
 			player.health, player.position, player.velocity, player.is_naked, player.is_half_shell,
 			game.acquired_skills.map(func(skill): return skill["id"]),
 			elements, game.rng.state, _highest,
+			game.combo, game.best_combo, game.near_misses, game.stomps, game.ability_cooldown,
+			game.current_mutator, game._squirrel.state, game._squirrel.x,
 		]
 		return {
 			"hash": var_to_bytes(state).hex_encode().sha256_text(),
@@ -437,6 +478,10 @@ class ReplayDriver extends Node:
 			"drops": game.drops_collected,
 			"revives": game.revives,
 			"jump": _highest,
+			"near_misses": game.near_misses,
+			"best_combo": game.best_combo,
+			"stomps": game.stomps,
+			"dashes": dashes,
 		}
 
 

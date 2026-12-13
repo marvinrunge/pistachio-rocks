@@ -20,6 +20,7 @@ signal layout_changed
 enum Layout { CLASSIC, COMPACT, DOCK }
 
 const TOAST_LIFESPAN := 3.0
+const REPORT_LIFESPAN := 4.5
 const HEALTH_COLORS := [Color8(239, 68, 68), Color8(250, 204, 21), Color8(74, 222, 128)]
 const MARGIN := 10.0
 ## Lawn left free between the ground line and the docked HUD, where the nut
@@ -30,6 +31,11 @@ const DOCK_TOP := Consts.GROUND_Y + DOCK_GAP
 const DOCK_HEALTH_WIDTH := 150.0
 const DOCK_STATUS_WIDTH := 150.0
 const DOCK_SCORE_WIDTH := 120.0
+const ABILITY_READY := Color8(163, 230, 53)
+const ABILITY_ACTIVE := Color8(250, 204, 21)
+const ABILITY_WAIT := Color(1, 1, 1, 0.55)
+const COMBO_IDLE := Color(1, 1, 1, 0.45)
+const COMBO_HOT := Color8(250, 204, 21)
 
 @onready var _health_bar: ProgressBar = %HealthBar
 @onready var _health_label: Label = %HealthLabel
@@ -54,6 +60,8 @@ const DOCK_SCORE_WIDTH := 120.0
 var _health_fill: StyleBoxFlat
 var _chips: Dictionary = {}
 var _badge_by_id: Dictionary = {}
+var _combo_label: Label
+var _ability_id := ""
 var _time := 0.0
 var _event := ""
 var _warning_event := ""
@@ -78,11 +86,17 @@ func _ready() -> void:
 	_health_bar.add_theme_stylebox_override("fill", _health_fill)
 	%PauseButton.pressed.connect(func(): pause_pressed.emit())
 	_warning_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	for chip in [["lives", "flame"], ["block", "stone"], ["armour", "shell"], ["slam", "burst"], ["shell", "shield_plus"]]:
+	for chip in [["ability", "ability_dash"], ["lives", "flame"], ["block", "stone"], ["armour", "shell"],
+			["slam", "burst"], ["shell", "shield_plus"], ["daily", "calendar"]]:
 		var widget := Ui.icon_label(chip[1], "", 15)
 		widget.visible = false
 		_status.add_child(widget)
 		_chips[chip[0]] = widget
+	# The combo, under the rocks smashed; dim while there is none.
+	var combo_row := Ui.icon_label("sparkle", "Combo 0", 14, COMBO_IDLE)
+	combo_row.get_child(0).custom_minimum_size = Vector2(18, 18)
+	_combo_label = combo_row.get_node("Text")
+	_score_panel.get_child(0).add_child(combo_row)
 	_wide_widths = [_health_bar.custom_minimum_size.x, _status.custom_minimum_size.x,
 		_score_panel.custom_minimum_size.x]
 	_warning_offsets = Vector2(_warning.offset_top, _warning.offset_bottom)
@@ -259,6 +273,7 @@ func reset() -> void:
 	_badge_by_id.clear()
 	_event = "-"
 	_warning_event = ""
+	_ability_id = ""
 
 
 func refresh(game: Node) -> void:
@@ -278,19 +293,29 @@ func refresh(game: Node) -> void:
 		fill = HEALTH_COLORS[0].lerp(Color.WHITE, 0.4 + 0.4 * sin(_time * 10.0))
 	_health_fill.bg_color = fill
 
+	_refresh_ability(game)
 	_set_chip("lives", game.extra_lives > 0, "x%d" % game.extra_lives)
 	_set_chip("block", game.block_chance > 0.0, "%d%%" % roundi(game.block_chance * 100.0))
 	_set_chip("armour", game.damage_reduction > 0.0, "-%d%%" % roundi(game.damage_reduction * 100.0))
 	_set_chip("slam", game.player.seismic_slam_ready, "SLAM")
 	_set_chip("shell", game.player.has_reinforced_shell, "EXTRA SHELL")
+	_set_chip("daily", game.daily_date != "", "DAILY")
 	_status.visible = _status.get_children().any(func(chip): return chip.visible)
 
 	_season_gauge.set_state(game.month_counter, game.time_in_month)
-	if _event != game.current_event:
-		_event = game.current_event
+	# The event of the month, or else its odd weather.
+	var shown: String = "event_%s" % game.current_event if game.current_event != "" else ""
+	if shown == "" and game.current_mutator != "":
+		shown = Mutators.get_by_id(game.current_mutator)["icon"]
+	if _event != shown:
+		_event = shown
 		_event_icon.visible = _event != ""
 		if _event != "":
-			_event_icon.texture = Ui.icon("event_%s" % _event)
+			_event_icon.texture = Ui.icon(_event)
+
+	var multiplier: int = game.combo_multiplier(game.combo)
+	_combo_label.text = "Combo %d" % game.combo if multiplier == 1 else "Combo %d  x%d" % [game.combo, multiplier]
+	_combo_label.add_theme_color_override("font_color", COMBO_IDLE if game.combo == 0 else (COMBO_HOT if multiplier > 1 else Color.WHITE))
 
 	_score_label.text = "%d" % int(game.score)
 	_rocks_label.text = "%d smashed" % game.rocks_destroyed
@@ -310,23 +335,52 @@ func refresh(game: Node) -> void:
 	_refresh_achievements(game.achievements.all())
 
 
+## The nut's ability: its name in green when it is ready, in gold while it
+## lasts, and the seconds until it is ready again.
+func _refresh_ability(game: Node) -> void:
+	var ability: Dictionary = game.ability
+	var chip: Control = _chips["ability"]
+	chip.visible = true
+	if _ability_id != ability["id"]:
+		_ability_id = ability["id"]
+		(chip.get_child(0) as TextureRect).texture = Ui.icon(ability["icon"])
+	var text: Label = chip.get_node("Text")
+	if game.ability_active():
+		text.text = ability["name"]
+		text.add_theme_color_override("font_color", ABILITY_ACTIVE)
+	elif game.ability_cooldown > 0.0:
+		text.text = "%ds" % ceili(game.ability_cooldown)
+		text.add_theme_color_override("font_color", ABILITY_WAIT)
+	else:
+		text.text = ability["name"]
+		text.add_theme_color_override("font_color", ABILITY_READY)
+
+
 func show_achievement(entry: Dictionary) -> void:
+	_show_toast(entry["icon"], "%s unlocked! (Lv %d)" % [entry["title"], entry["level"]], Color8(250, 204, 21))
+
+
+## The weather report at the start of a month with odd weather.
+func show_report(mutator: Dictionary) -> void:
+	_show_toast(mutator["icon"], mutator["report"], mutator["color"], REPORT_LIFESPAN, 18)
+
+
+func _show_toast(icon_name: String, message: String, color: Color, lifespan := TOAST_LIFESPAN, font_size := 22) -> void:
 	var panel := PanelContainer.new()
 	panel.theme_type_variation = &"HudPanel"
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	var row := Ui.icon_label(
-		entry["icon"], "%s unlocked! (Lv %d)" % [entry["title"], entry["level"]], 22, Color8(250, 204, 21)
-	)
+	var row := Ui.icon_label(icon_name, message, font_size, color)
 	panel.add_child(row)
 	_toasts.add_child(panel)
 	var text: Label = row.get_node("Text")
 	text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_limit_text(text, _text_room - 28.0 - 6.0 - panel.get_theme_stylebox("panel").get_minimum_size().x)
+	var room := minf(_text_room, _toasts.offset_right - _toasts.offset_left)
+	_limit_text(text, room - font_size - 12.0 - panel.get_theme_stylebox("panel").get_minimum_size().x)
 	var tween := panel.create_tween()
 	panel.modulate.a = 0.0
 	tween.tween_property(panel, "modulate:a", 1.0, 0.2)
-	tween.tween_interval(TOAST_LIFESPAN - 0.6)
+	tween.tween_interval(lifespan - 0.6)
 	tween.tween_property(panel, "modulate:a", 0.0, 0.4)
 	tween.tween_callback(panel.queue_free)
 
